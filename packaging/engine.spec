@@ -28,6 +28,12 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
+# Release builds set these (see .github/workflows/desktop-release.yml) to sign every collected
+# binary with the Developer ID certificate, hardened runtime and a secure timestamp, as Apple's
+# notary service requires. Local builds leave them unset and stay unsigned.
+SIGN_ID = os.environ.get("EP_CODESIGN_IDENTITY") or None
+ENTITLEMENTS = os.path.join(SPECPATH, "engine.entitlements") if SIGN_ID else None
+
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="earningspulse-engine", console=True,
-          upx=False, strip=False, codesign_identity=None)
+          upx=False, strip=False, codesign_identity=SIGN_ID, entitlements_file=ENTITLEMENTS)
 coll = COLLECT(exe, a.binaries, a.datas, name="earningspulse-engine", upx=False, strip=False)

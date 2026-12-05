@@ -845,6 +845,29 @@ def _exit_with_parent() -> None:
     threading.Thread(target=watch, daemon=True, name="parent-watch").start()
 
 
+def selftest() -> None:
+    """Exercise the native code paths, so a signed build that macOS would refuse to run fails in CI, not on a user's Mac."""
+    import matplotlib.pyplot as plt
+    import onnxruntime
+    import tokenizers
+
+    fig, ax = plt.subplots(figsize=(2, 1))
+    ax.plot([0, 1, 0.5])
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=10)
+    pdf.cell(0, 10, "selftest")
+    pdf.output()
+    print(f"selftest ok: engine {__version__}, onnxruntime {onnxruntime.__version__} "
+          f"({', '.join(onnxruntime.get_available_providers())}), tokenizers {tokenizers.__version__}, "
+          f"chart {buf.tell()} bytes", flush=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     global TOKEN
     import uvicorn
@@ -852,7 +875,11 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="EarningsPulse local engine")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--token", default=os.environ.get("EARNINGSPULSE_TOKEN", ""))
+    ap.add_argument("--selftest", action="store_true", help="load the native libraries, render a chart, and exit")
     args = ap.parse_args(argv)
+    if args.selftest:
+        selftest()
+        return
     TOKEN = args.token
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     if os.environ.get("EARNINGSPULSE_WATCH_PARENT"):

@@ -2,6 +2,12 @@ name: desktop-release
 # Builds EarningsPulse.app for Apple silicon and Intel Macs on GitHub's macOS
 # machines and publishes a GitHub release with .dmg and .zip downloads.
 # Start it from the Actions tab ("Run workflow") with a version number.
+#
+# Signing: when the repository has the secrets APPLE_CERTIFICATE (base64 of the
+# Developer ID Application .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_ID and
+# APPLE_APP_PASSWORD (an app-specific password), every binary is signed with
+# hardened runtime, the .dmg is notarised by Apple, and the ticket is stapled.
+# Without them the build is unsigned, as before.
 on:
   workflow_dispatch:
     inputs:
@@ -27,8 +33,38 @@ jobs:
     timeout-minutes: 60
     env:
       VERSION: ${{ github.event.inputs.version }}
+      SIGN: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Load the Developer ID certificate
+        if: env.SIGN == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          HAS_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
+        run: |
+          [ "$HAS_NOTARY" = true ] || { echo "::error::APPLE_CERTIFICATE is set but APPLE_ID / APPLE_APP_PASSWORD are missing, so the app could not be notarised."; exit 1; }
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PW="$(openssl rand -hex 24)"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          # Apple's Developer ID intermediate certificates, so codesign can build the full chain
+          for ca in DeveloperIDG2CA DeveloperIDCA; do
+            curl -fsSL "https://www.apple.com/certificateauthority/$ca.cer" -o "$RUNNER_TEMP/$ca.cer" \
+              && security import "$RUNNER_TEMP/$ca.cer" -k "$KC" || true
+          done
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID="$(security find-identity -v -p codesigning "$KC" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')"
+          [ -n "$ID" ] || { echo "::error::No 'Developer ID Application' identity in APPLE_CERTIFICATE. Export that certificate together with its private key."; exit 1; }
+          TEAM="$(printf '%s' "$ID" | sed -E 's/.*\(([A-Z0-9]+)\)$/\1/')"
+          echo "Signing as: Developer ID Application (team $TEAM)"
+          { echo "SIGN_ID=$ID"; echo "TEAM_ID=$TEAM"; } >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
@@ -36,10 +72,27 @@ jobs:
       - name: Freeze the analysis engine
         run: |
           pip install -r requirements.txt pyinstaller
-          pyinstaller packaging/engine.spec --distpath engine-dist --workpath build/engine --noconfirm
+          EP_CODESIGN_IDENTITY="${SIGN_ID:-}" pyinstaller packaging/engine.spec --distpath engine-dist --workpath build/engine --noconfirm
           du -sh engine-dist/earningspulse-engine
+      - name: Check every engine binary is signed
+        if: env.SIGN == 'true'
+        run: |
+          # PyInstaller signs what it collects; sign anything it missed, so notarisation can't fail on a stray file.
+          n=0; fixed=0
+          while IFS= read -r -d '' f; do
+            file -b "$f" | grep -q 'Mach-O' || continue
+            n=$((n+1))
+            info="$(codesign -dvv "$f" 2>&1 || true)"
+            if ! printf '%s' "$info" | grep -q "Authority=Developer ID Application" || ! printf '%s' "$info" | grep -q "runtime"; then
+              codesign --force --timestamp --options runtime --sign "$SIGN_ID" "$f"; fixed=$((fixed+1))
+            fi
+          done < <(find engine-dist/earningspulse-engine -type f -print0)
+          echo "$n native files, $fixed signed here"
+          codesign --verify --strict --verbose=2 engine-dist/earningspulse-engine/earningspulse-engine
+          codesign -d --entitlements - engine-dist/earningspulse-engine/earningspulse-engine
       - name: Smoke-test the frozen engine
         run: |
+          engine-dist/earningspulse-engine/earningspulse-engine --selftest
           EARNINGSPULSE_DATA_DIR="$RUNNER_TEMP/epdata" engine-dist/earningspulse-engine/earningspulse-engine --port 8799 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8799/api/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8799/api/health | grep -q '"ok":true'
@@ -55,11 +108,41 @@ jobs:
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           sed -i '' -E "s/\"version\": \"[^\"]+\"/\"version\": \"$VERSION\"/" src-tauri/tauri.conf.json
           sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$VERSION\"/" src-tauri/Cargo.toml
+          if [ "$SIGN" = true ]; then
+            python3 -c 'import json,os,sys; p="src-tauri/tauri.conf.json"; c=json.load(open(p)); c["bundle"]["macOS"]["signingIdentity"]=os.environ["SIGN_ID"]; json.dump(c,open(p,"w"),indent=2)'
+          fi
       - name: Build the app
         working-directory: desktop
         run: |
           npm ci
           npx tauri build --bundles app,dmg
+      - name: Notarise with Apple
+        if: env.SIGN == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          B=desktop/src-tauri/target/release/bundle
+          APPB="$B/macos/EarningsPulse.app"
+          DMG="$(ls $B/dmg/*.dmg | head -1)"
+          codesign --verify --deep --strict --verbose=2 "$APPB"
+          codesign -d --entitlements - "$APPB/Contents/Resources/engine/earningspulse-engine"
+          codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
+          xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$TEAM_ID" \
+            --wait --timeout 50m --output-format json > notary.json || true
+          cat notary.json; echo
+          STATUS="$(python3 -c 'import json; print(json.load(open("notary.json")).get("status", ""))' 2>/dev/null || true)"
+          SUB="$(python3 -c 'import json; print(json.load(open("notary.json")).get("id", ""))' 2>/dev/null || true)"
+          if [ "$STATUS" != "Accepted" ]; then
+            [ -n "$SUB" ] && xcrun notarytool log "$SUB" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$TEAM_ID" || true
+            echo "::error::Apple did not accept the app for notarisation (status: ${STATUS:-no response}). The log above lists each problem."
+            exit 1
+          fi
+          # Attach the ticket so Gatekeeper can check it offline: to the .dmg and to the .app that goes in the .zip
+          xcrun stapler staple "$DMG"
+          xcrun stapler staple "$APPB"
+          spctl --assess --type execute --verbose=4 "$APPB"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
       - name: Collect downloads
         run: |
           mkdir -p out
@@ -78,6 +161,7 @@ jobs:
     env:
       VERSION: ${{ github.event.inputs.version }}
       GH_TOKEN: ${{ github.token }}
+      SIGN: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -96,8 +180,16 @@ jobs:
           \`\`\`
 
           Or download the \`.dmg\` for your Mac below: **arm64** = Apple silicon (M1 and later), **x64** = Intel.
+          EOF
+          if [ "$SIGN" = true ]; then
+            printf "\n%s\n" "Signed with a Developer ID and notarised by Apple: open the .dmg, drag EarningsPulse to Applications, and double-click it." >> notes.md
+          else
+            cat >> notes.md <<EOF
           This build is not yet signed by Apple: after dragging it to Applications, open it once, then go to
           **System Settings → Privacy & Security → Open Anyway**. The one-command install avoids this step.
+          EOF
+          fi
+          cat >> notes.md <<EOF
 
           Sentiment models download from inside the app (Models screen).
           EOF
