@@ -52,9 +52,8 @@ Applications folder and opens it. Run the same line again to update; add `--unin
 to remove it.
 
 Prefer a download? Get the `.dmg` from the [latest release](https://github.com/zabriskieone/earnings-sentiment/releases/latest)
-(**arm64** = Apple silicon, **x64** = Intel) and drag the app to Applications. The app is not yet signed by Apple, so the
-first time it is blocked: open **System Settings → Privacy & Security** and click **Open Anyway**. The Terminal install
-above doesn't need this step.
+(**arm64** = Apple silicon, **x64** = Intel), open it and drag the app to Applications. Since 0.4.1 the app is signed
+with a Developer ID and notarised by Apple, so it opens with a double-click like any other Mac app.
 
 **First launch:** enter your name and e-mail (the SEC requires it), then open **Models** to download an AI tone model:
 

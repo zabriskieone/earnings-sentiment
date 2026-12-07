@@ -56,7 +56,8 @@ ditto -x -k "$TMP/app.zip" "$TMP/unpacked"
 [ -d "$TMP/unpacked/$APP" ] || die "The download did not contain $APP."
 rm -rf "${DEST:?}/$APP"
 mv "$TMP/unpacked/$APP" "$DEST/$APP"
-# Files fetched with curl are not quarantined, but clear the flag in case an older copy was
+# The app is notarised (0.4.1+); files fetched with curl aren't quarantined anyway. Clearing the flag
+# only matters for older, unsigned versions
 xattr -dr com.apple.quarantine "$DEST/$APP" 2>/dev/null || true
 
 ok "Installed EarningsPulse $TAG in $DEST"
