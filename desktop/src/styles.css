@@ -545,7 +545,6 @@ kbd { font: 600 11px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 .rf-table tr.warn-row td:first-child b { color: var(--neg); }
 .rf-trail { margin-top: auto !important; padding-top: 6px; border-top: 1px dashed var(--line); }
 .rf-pill { display: inline-flex; align-items: center; gap: 3px; }
-.ins-cards { margin-bottom: 0; }
 .ins-card { display: flex; flex-direction: column; gap: 4px; }
 .ins-card .big { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; }
 .ins-card .muted-big { color: var(--ink-2); }
@@ -553,3 +552,8 @@ kbd { font: 600 11px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 .ins-buy.has .big { color: var(--pos); }
 .ins-table td { vertical-align: top; }
 .tiny-pill { font-size: 10.5px; padding: 1px 7px; }
+
+/* One rhythm for every tab: cards and rows of cards are always 14px apart, never touching */
+.tab-panel { display: flex; flex-direction: column; gap: 14px; }
+.tab-panel > .grid, .tab-panel > .kpis { margin-bottom: 0; }
+.tab-panel > p { margin: 0; }

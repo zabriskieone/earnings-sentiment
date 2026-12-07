@@ -376,6 +376,7 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
         </div>
       </div>
 
+      <div className="tab-panel">
       {tab === "Overview" && (
         <>
           <div className="grid overview">
@@ -485,6 +486,7 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
           {r.warnings.length > 0 && <p className="muted small">Data notes: {r.warnings.join("; ")}</p>}
         </div>
       )}
+      </div>
     </>
   );
 }
