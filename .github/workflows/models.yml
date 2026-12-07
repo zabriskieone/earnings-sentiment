@@ -10,6 +10,9 @@ on:
       tag:
         description: "Release tag to publish to"
         default: "models-v1"
+      only:
+        description: "Model ids to (re)build, space-separated; empty = all"
+        default: ""
 
 permissions:
   contents: write
@@ -31,7 +34,18 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install transformers onnx onnxruntime tokenizers huggingface_hub
       - name: Export and verify models
-        run: python tools/export_models.py --out dist/models
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          mkdir -p dist/models
+          if [ -n "$ONLY" ]; then
+            # keep the published entries for models not rebuilt this time
+            gh release download "$TAG" -p models.json -D dist/models || true
+            python tools/export_models.py --out dist/models --only $ONLY
+          else
+            python tools/export_models.py --out dist/models
+          fi
       - name: Publish release assets
         env:
           GH_TOKEN: ${{ github.token }}

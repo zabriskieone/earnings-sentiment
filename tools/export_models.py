@@ -63,6 +63,30 @@ CATALOG = [
         "paper": "https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis",
         "recommended": False,
     },
+    {
+        "id": "deberta-fin-news",
+        "repo": "mrm8488/deberta-v3-ft-financial-news-sentiment-analysis",
+        "name": "DeBERTa-v3 Finance",
+        "tagline": "Newer architecture, small and quick",
+        "best_for": "A second opinion from a modern architecture",
+        "description": "DeBERTa-v3-small (microsoft/deberta-v3-small) fine-tuned on Financial PhraseBank news "
+                       "sentences. MIT licence.",
+        "license": "MIT",
+        "paper": "https://huggingface.co/mrm8488/deberta-v3-ft-financial-news-sentiment-analysis",
+        "recommended": False,
+    },
+    {
+        "id": "deberta-finance",
+        "repo": "RashidNLP/Finance-Sentiment-Classification",
+        "name": "DeBERTa Finance (4 datasets)",
+        "tagline": "Broader vocabulary: news, social posts, auditor text",
+        "best_for": "Mixed sources, where wording varies most",
+        "description": "DeBERTa fine-tuned on four finance datasets: Financial PhraseBank, a Kaggle financial "
+                       "sentiment set, Twitter financial news and FinanceInc auditor sentiment. MIT licence.",
+        "license": "MIT",
+        "paper": "https://huggingface.co/RashidNLP/Finance-Sentiment-Classification",
+        "recommended": False,
+    },
 ]
 
 TEST_SENTENCES = [
@@ -212,7 +236,13 @@ def main() -> None:
     for e in entries:
         if e["check"]["label_agreement"] < 1.0 or e["check"]["max_prob_diff"] > 0.01:
             raise SystemExit(f"{e['id']}: ONNX model does not match the original")
-    (out / "models.json").write_text(json.dumps({"version": 1, "models": entries}, indent=2))
+    # --only adds or refreshes those models and keeps the rest of an existing manifest
+    manifest = out / "models.json"
+    merged = {e["id"]: e for e in (json.loads(manifest.read_text())["models"] if manifest.exists() and args.only else [])}
+    merged.update({e["id"]: e for e in entries})
+    order = [s["id"] for s in CATALOG]
+    ordered = sorted(merged.values(), key=lambda e: order.index(e["id"]) if e["id"] in order else len(order))
+    manifest.write_text(json.dumps({"version": 1, "models": ordered}, indent=2))
     print(f"Wrote {out / 'models.json'}")
 
 
