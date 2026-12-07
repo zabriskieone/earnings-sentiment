@@ -70,3 +70,16 @@ def test_financial_companies_are_not_scored():
     assert rf["applicable"] is False and rf["count"] == 0
     rf = redflags.red_flags(df, fq, sic="3571")
     assert rf["applicable"] and rf["count"] == 0 and rf["beneish"]["available"]
+
+
+def test_bank_revenue_tag_is_read():
+    from earnings_sentiment.financials import METRICS
+    assert "RevenuesNetOfInterestExpense" in METRICS["revenue"][1]
+
+
+def test_legend_clicks_cannot_rescale_charts():
+    import plotly.graph_objects as go
+
+    from earnings_sentiment.charts import _layout
+    fig = _layout(go.Figure(go.Bar(x=["a"], y=[1], name="x")), "t", "light")
+    assert fig.layout.legend.itemclick is False and fig.layout.legend.itemdoubleclick is False

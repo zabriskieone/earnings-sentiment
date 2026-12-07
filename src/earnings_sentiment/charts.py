@@ -80,7 +80,7 @@ def _layout(fig: go.Figure, title: str, mode: str, subtitle: str = "", y_format:
         plot_bgcolor="rgba(0,0,0,0)",
         showlegend=legend,
         legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1, font=dict(size=11, color=p["muted"]),
-                    itemsizing="constant", bgcolor="rgba(0,0,0,0)"),
+                    itemsizing="constant", bgcolor="rgba(0,0,0,0)", itemclick=False, itemdoubleclick=False),
         hovermode="x unified",
         hoverlabel=dict(bgcolor=p["hover_bg"], bordercolor=p["hover_border"], namelength=-1,
                         font=dict(color=p["text"], family=FONT, size=12.5), align="left"),
@@ -108,19 +108,19 @@ def _spline(fig: go.Figure, x, y, name: str, color: str, fill: bool = True, dash
     if fill:
         kw = dict(fill="tozeroy", fillgradient=dict(type="vertical",
                                                     colorscale=[[0, _rgba(color, 0.0)], [1, _rgba(color, 0.28)]]))
-    fig.add_scatter(x=x, y=y, name=name, mode="lines", line=dict(color=color, width=width, shape="spline",
-                                                                 smoothing=1.0, dash=dash),
+    fig.add_scatter(x=x, y=y, name=name, legendgroup=name, mode="lines", line=dict(color=color, width=width, shape="spline",
+                                                                                   smoothing=1.0, dash=dash),
                     hovertemplate=hover, **kw)
 
 
-def _highlight_last(fig: go.Figure, x, y, color: str, text: str, mode: str, yshift: int = 14) -> None:
+def _highlight_last(fig: go.Figure, x, y, color: str, text: str, mode: str, yshift: int = 14, group: str | None = None) -> None:
     """Glowing end dot on the latest value (its number is shown in the card header, see _headline)."""
     if len(x) == 0 or pd.isna(y[-1]):
         return
     p = _pal(mode)
-    fig.add_scatter(x=[x[-1]], y=[y[-1]], mode="markers", showlegend=False, hoverinfo="skip",
+    fig.add_scatter(x=[x[-1]], y=[y[-1]], mode="markers", showlegend=False, hoverinfo="skip", legendgroup=group,
                     marker=dict(size=18, color=_rgba(color, 0.22), line=dict(width=0)))
-    fig.add_scatter(x=[x[-1]], y=[y[-1]], mode="markers", showlegend=False, hoverinfo="skip",
+    fig.add_scatter(x=[x[-1]], y=[y[-1]], mode="markers", showlegend=False, hoverinfo="skip", legendgroup=group,
                     marker=dict(size=9, color=color, line=dict(width=2.5, color=p["card"])))
 
 
@@ -187,7 +187,7 @@ def growth_chart(a: Analysis, mode: str = "light") -> go.Figure:
     _spline(fig, x, df["revenue_yoy"], "Revenue", p["series"][0], hover="<b>%{y:+.1%}</b>")
     _spline(fig, x, df["eps_diluted_yoy"], "Diluted EPS", p["series"][1], fill=False, hover="<b>%{y:+.1%}</b>")
     fig.add_hline(y=0, line_color=p["muted"], line_width=1, opacity=0.35)
-    _highlight_last(fig, x, list(df["revenue_yoy"]), p["series"][0], "", mode)
+    _highlight_last(fig, x, list(df["revenue_yoy"]), p["series"][0], "", mode, group="Revenue")
     _headline(fig, list(df.index), [("Revenue", p["series"][0], df["revenue_yoy"].tolist(), "pct_signed"),
                                     ("Diluted EPS", p["series"][1], df["eps_diluted_yoy"].tolist(), "pct_signed")])
     return _layout(fig, "Year-on-year growth", mode, "vs the same quarter a year earlier", ".0%")
@@ -200,7 +200,7 @@ def margins_chart(a: Analysis, mode: str = "light") -> go.Figure:
     fig = go.Figure()
     for i, (col, name) in enumerate((("gross_margin", "Gross"), ("operating_margin", "Operating"), ("net_margin", "Net"))):
         _spline(fig, x, df[col], name, p["series"][i], fill=(i == 0), hover="<b>%{y:.1%}</b>")
-    _highlight_last(fig, x, list(df["gross_margin"]), p["series"][0], "", mode)
+    _highlight_last(fig, x, list(df["gross_margin"]), p["series"][0], "", mode, group="Gross")
     _headline(fig, list(df.index), [(nm, p["series"][i], df[c].tolist(), "pct") for i, (c, nm) in
                                     enumerate((("gross_margin", "Gross"), ("operating_margin", "Operating"), ("net_margin", "Net")))])
     fig.update_yaxes(rangemode="tozero")
@@ -230,7 +230,7 @@ def balance_chart(a: Analysis, mode: str = "light") -> go.Figure:
     _spline(fig, x, df["total_debt"] / 1e9, "Total debt", p["series"][1], fill=False, dash="dot", hover="<b>$%{y:,.1f}B</b>")
     fig.add_hline(y=0, line_color=p["muted"], line_width=1, opacity=0.35)
     nc = (df["net_cash"] / 1e9).tolist()
-    _highlight_last(fig, x, nc, p["series"][2], "", mode)
+    _highlight_last(fig, x, nc, p["series"][2], "", mode, group="Net cash")
     _headline(fig, list(df.index), [("Net cash", p["series"][2], nc, "usd"),
                                     ("Total debt", p["series"][1], (df["total_debt"] / 1e9).tolist(), "usd")])
     return _layout(fig, "Balance sheet", mode, "net cash (cash + securities − debt) vs total debt, US$ billions")
@@ -340,11 +340,11 @@ def health_trend_chart(a: Analysis, mode: str = "light") -> go.Figure:
     for i, pillar in enumerate(PILLARS, start=1):
         fig.add_scatter(x=x, y=ht[pillar], name=pillar, mode="lines", visible="legendonly",
                         line=dict(color=p["series"][i % 3], width=2, shape="spline"), hovertemplate="<b>%{y:.0f}</b>")
-    _highlight_last(fig, x, list(ht["overall"]), p["series"][0], "", mode)
+    _highlight_last(fig, x, list(ht["overall"]), p["series"][0], "", mode, group="Overall")
     _headline(fig, list(ht.index), [("Overall", p["series"][0], ht["overall"].tolist(), "score")], keep_legend=True)
     fig.update_yaxes(range=[0, 108])
     fig = _layout(fig, "Health over time", mode, "0–100 · click a pillar below to add it", height=350)
-    fig.update_layout(legend=dict(yanchor="top", y=-0.12, xanchor="left", x=0))
+    fig.update_layout(legend=dict(yanchor="top", y=-0.12, xanchor="left", x=0, itemclick="toggle", itemdoubleclick="toggleothers"))
     return fig
 
 

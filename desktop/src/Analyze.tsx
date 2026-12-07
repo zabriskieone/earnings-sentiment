@@ -379,6 +379,13 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
       <div className="tab-panel">
       {tab === "Overview" && (
         <>
+          {r.company.financial && (
+            <div className="callout" role="note"><Icon name="help" size={16} />
+              <span><b>{r.company.name} is a financial company{r.company.industry ? <> (SEC industry: {r.company.industry})</> : null}.</b> Banks and insurers
+                work differently: operating cash flow swings by billions with trading and lending, gross margin doesn't apply, and
+                "net cash" leaves out customer deposits. Revenue, net income, net margin, tone and the text changes are the
+                measures to follow here; the red-flag screens are not applied.</span></div>
+          )}
           <div className="grid overview">
             <div className="card insights">
               <div className="card-head"><h3>What changed in {r.latest.label}</h3><span className="verdict">{r.verdict.label}</span></div>
@@ -403,6 +410,13 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
 
       {tab === "Financials" && (
         <>
+          {r.company.financial && (
+            <div className="callout" role="note"><Icon name="help" size={16} />
+              <span><b>{r.company.name} is a financial company{r.company.industry ? <> (SEC industry: {r.company.industry})</> : null}.</b> Banks and insurers
+                work differently: operating cash flow swings by billions with trading and lending, gross margin doesn't apply, and
+                "net cash" leaves out customer deposits. Revenue, net income, net margin, tone and the text changes are the
+                measures to follow here; the red-flag screens are not applied.</span></div>
+          )}
           <div className="grid two">
             <ChartCard fig={c.revenue} guideKey="revenue" guide={guide} openGuide={openGuide} />
             <ChartCard fig={c.growth} guideKey="growth" guide={guide} openGuide={openGuide} />

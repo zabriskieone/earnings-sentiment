@@ -19,10 +19,13 @@ function splitTitle(fig: Figure): [string, string] {
   return [strip(t), strip(rest.join(" "))];
 }
 
-export function Chart({ fig, height, onHover }: { fig: Figure; height?: number; onHover?: (i: number | null) => void }) {
+export function Chart({ fig, height, onHover, hidden = [] }: { fig: Figure; height?: number; onHover?: (i: number | null) => void; hidden?: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const hoverRef = useRef(onHover);
   hoverRef.current = onHover;
+  // the y-axis range of the full chart, kept while series are hidden so the rest isn't stretched or squashed
+  const frozen = useRef<{ fig: Figure | null; range: number[] | null }>({ fig: null, range: null });
+  const hiddenKey = hidden.join("|");
   useEffect(() => {
     let alive = true;
     const el = ref.current as any;
@@ -40,8 +43,14 @@ export function Chart({ fig, height, onHover }: { fig: Figure; height?: number; 
         layout.showlegend = !!hl.keepLegend;
         layout.hovermode = "x";
         data = data.map((t) => (t.hoverinfo === "skip" ? t : { ...t, hoverinfo: "none", hovertemplate: undefined }));
+        if (hidden.length) data = data.map((t) => (hidden.includes(t.name) || hidden.includes(t.legendgroup) ? { ...t, visible: "legendonly" } : t));
+        if (frozen.current.fig === fig && frozen.current.range) layout.yaxis = { ...(layout.yaxis || {}), range: frozen.current.range, autorange: false };
       }
       Plotly.react(el, data, layout, { displayModeBar: false, responsive: true });
+      if (hl && frozen.current.fig !== fig) {
+        const r = el._fullLayout?.yaxis?.range;
+        frozen.current = { fig, range: Array.isArray(r) ? [...r] : null };
+      }
       if (hl) {
         const base = layout.shapes || [];
         el.removeAllListeners?.("plotly_hover");
@@ -69,15 +78,18 @@ export function Chart({ fig, height, onHover }: { fig: Figure; height?: number; 
       ro.disconnect();
       loadPlotly().then((P) => el && P.purge(el));
     };
-  }, [fig, height]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fig, height, hiddenKey]);
   return <div ref={ref} className="chart" />;
 }
 
 const shortQ = (label: string) => { const m = label.match(/^FY(\d{2})(\d{2}) (Q\d)$/); return m ? `${m[3]} '${m[2]}` : label; };
 
 /** Title on the left; on the right the values for the hovered quarter (the latest when nothing is hovered). */
-function ChartHead({ fig, idx }: { fig: Figure; idx: number | null }) {
+function ChartHead({ fig, idx, hidden, toggle }: { fig: Figure; idx: number | null; hidden: string[]; toggle: (name: string) => void }) {
   const hl = headlineOf(fig)!;
+  const series = new Set((fig.data as any[]).flatMap((t) => [t.name, t.legendgroup]).filter(Boolean));
+  const toggleable = hl.items.filter((it) => series.has(it.name)).map((it) => it.name);
   const [title, sub] = splitTitle(fig);
   const n = hl.x.length;
   const i = idx == null || idx < 0 || idx >= n ? n - 1 : idx;
@@ -86,12 +98,16 @@ function ChartHead({ fig, idx }: { fig: Figure; idx: number | null }) {
       <div className="ch-title"><b>{title}</b>{sub && <span>{sub}</span>}</div>
       <div className="ch-vals" aria-live="polite">
         <span className="ch-q">{shortQ(hl.x[i] ?? "")}{idx == null && <em> · latest</em>}</span>
-        {hl.items.map((it) => (
-          <span key={it.name} className="ch-item">
-            <small>{it.color && <i style={{ background: it.color }} />}{it.name}</small>
-            <b>{it.values[i] ?? "n/a"}</b>
-          </span>
-        ))}
+        {hl.items.map((it) => {
+          const off = hidden.includes(it.name);
+          const body = (<><small>{it.color && <i style={{ background: it.color }} />}{it.name}</small><b>{it.values[i] ?? "n/a"}</b></>);
+          // a series can be hidden and shown again; the last visible one can't be hidden
+          const canToggle = toggleable.length > 1 && toggleable.includes(it.name);
+          return canToggle ? (
+            <button key={it.name} className={`ch-item toggle${off ? " off" : ""}`} aria-pressed={!off} onClick={() => toggle(it.name)}
+              title={off ? `Show ${it.name}` : `Hide ${it.name}`}>{body}</button>
+          ) : <span key={it.name} className="ch-item">{body}</span>;
+        })}
       </div>
     </div>
   );
@@ -153,12 +169,20 @@ export function HowTo({ guideKey, guide, openGuide }: { guideKey: string; guide:
 
 export function ChartCard({ fig, guideKey, guide, height, openGuide }: { fig?: Figure; guideKey: string; guide: Guide | null; height?: number; openGuide?: (k: string) => void }) {
   const [idx, setIdx] = useState<number | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => { setHidden([]); }, [fig]);
   if (!fig) return null;
   const hl = headlineOf(fig);
+  const toggle = (name: string) => setHidden((h) => {
+    if (h.includes(name)) return h.filter((x) => x !== name);
+    const series = new Set((fig.data as any[]).flatMap((t) => [t.name, t.legendgroup]).filter(Boolean));
+    const plotted = hl!.items.map((it) => it.name).filter((n) => series.has(n));
+    return plotted.filter((n) => n !== name && !h.includes(n)).length ? [...h, name] : h;
+  });
   return (
     <div className="card chart-card">
-      {hl && <ChartHead fig={fig} idx={idx} />}
-      <Chart fig={fig} height={height} onHover={hl ? setIdx : undefined} />
+      {hl && <ChartHead fig={fig} idx={idx} hidden={hidden} toggle={toggle} />}
+      <Chart fig={fig} height={height} onHover={hl ? setIdx : undefined} hidden={hidden} />
       <HowTo guideKey={guideKey} guide={guide} openGuide={openGuide} />
     </div>
   );

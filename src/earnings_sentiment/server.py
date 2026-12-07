@@ -32,7 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, changes, charts, compare, config, explain, logos, models, support, watchlist
+from . import __version__, changes, charts, compare, config, explain, logos, models, redflags, support, watchlist
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError
 from .health import METRIC_LABELS
@@ -280,7 +280,8 @@ def analysis_result(job_id: str, theme: str = "light") -> dict:
              "top_negative": d.get("top_negative", []), "source_url": d["source_url"]}
             for sec, d in q.docs.items()]})
     return clean({
-        "company": {"ticker": a.company.ticker, "name": a.company.name, "cik": a.company.cik},
+        "company": {"ticker": a.company.ticker, "name": a.company.name, "cik": a.company.cik,
+                    "industry": a.sic_description, "financial": redflags.is_financial(a.sic)},
         "latest": {"label": a.latest.fq.label, "period_end": a.latest.period_end, "form": a.latest.filing.form,
                    "filed": a.latest.filing.filing_date},
         "quarters": len(a.quarters),

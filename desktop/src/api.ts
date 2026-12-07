@@ -237,7 +237,7 @@ export type InsiderData = {
 };
 
 export type Result = {
-  company: Company;
+  company: Company & { industry?: string; financial?: boolean };
   latest: { label: string; period_end: string; form: string; filed: string };
   quarters: number;
   method: { model_id: string | null; model_name: string; used_model: boolean; dictionary_source: string };

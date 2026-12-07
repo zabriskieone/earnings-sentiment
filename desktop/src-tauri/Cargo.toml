@@ -1,6 +1,6 @@
 [package]
 name = "earningspulse"
-version = "0.7.1"
+version = "0.7.2"
 description = "Sentiment & health from every quarterly result"
 edition = "2021"
 

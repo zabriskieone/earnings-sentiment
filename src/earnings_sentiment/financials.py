@@ -29,6 +29,7 @@ METRICS: dict[str, tuple[str, list[str]]] = {
     "revenue": ("flow", [
         "RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
         "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet",
+        "RevenuesNetOfInterestExpense",  # banks (e.g. JPMorgan) report total net revenue this way
     ]),
     "cost_of_revenue": ("flow", ["CostOfGoodsAndServicesSold", "CostOfRevenue", "CostOfGoodsSold"]),
     "gross_profit": ("flow", ["GrossProfit"]),
