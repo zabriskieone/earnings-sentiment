@@ -246,6 +246,93 @@ score refreshes every quarter:
 If a signal's inputs are missing it is reported as "n/a" and the score shows
 `score / available`.
 
+### 6.3 Red flags (Health tab, since 0.6)
+
+Three published screens, each originally defined on annual statements. Here they
+use the **trailing twelve months** (latest four quarters) against the TTM a year
+earlier, with balance-sheet items at the two quarter ends, so they update every
+quarter. They are not applied to financial companies (SEC industry codes
+6000–6799: banks, insurers, REITs and similar), whose balance sheets work
+differently; Beneish and Altman both excluded such firms.
+
+**Beneish M-Score** (earnings manipulation)
+
+* Beneish, M. D. (1999). *The Detection of Earnings Manipulation.* Financial
+  Analysts Journal 55(5), 24–36. <https://doi.org/10.2469/faj.v55.n5.2296>
+
+`M = −4.84 + 0.920·DSRI + 0.528·GMI + 0.404·AQI + 0.892·SGI + 0.115·DEPI − 0.172·SGAI + 4.679·TATA − 0.327·LVGI`
+
+| Index | Definition (t = latest TTM, t−1 = a year earlier) |
+|---|---|
+| DSRI | (receivables / sales)ₜ ÷ (receivables / sales)ₜ₋₁ |
+| GMI | gross marginₜ₋₁ ÷ gross marginₜ |
+| AQI | (1 − (current assets + net PP&E) / total assets)ₜ ÷ same ₜ₋₁ |
+| SGI | salesₜ ÷ salesₜ₋₁ |
+| DEPI | depreciation rateₜ₋₁ ÷ depreciation rateₜ, rate = D&A / (D&A + net PP&E) |
+| SGAI | (SG&A / sales)ₜ ÷ (SG&A / sales)ₜ₋₁ |
+| TATA | (net income − operating cash flow)ₜ ÷ total assetsₜ |
+| LVGI | ((current liabilities + long-term debt) / total assets)ₜ ÷ same ₜ₋₁ |
+
+Scores **above −1.78** are flagged (the cut-off Beneish and colleagues used; other
+published cut-offs range from −1.49 to −1.89 depending on the cost of each kind
+of error). DSRI, SGI and TATA are required; if up to three of the other indexes
+cannot be computed from SEC data they are set to their neutral value (1, or 0 for
+TATA) and listed as "assumed". Fast-growing companies can exceed the cut-off on
+growth alone (SGI), so the Health tab shows each index's contribution.
+
+**Altman Z″-Score** (financial distress)
+
+* Altman, E. I. (1968). *Financial Ratios, Discriminant Analysis and the
+  Prediction of Corporate Bankruptcy.* Journal of Finance 23(4), 589–609.
+  <https://doi.org/10.1111/j.1540-6261.1968.tb00843.x> The Z″ variant used here
+  is Altman's later model for non-manufacturers, which uses the **book value** of
+  equity, so no share price is needed.
+
+`Z″ = 6.56·X1 + 3.26·X2 + 6.72·X3 + 1.05·X4`, with X1 = working capital / total
+assets, X2 = retained earnings / total assets, X3 = operating income (TTM, as
+EBIT) / total assets, X4 = book equity / total liabilities. Zones: **safe above
+2.6, grey 1.1–2.6, distress below 1.1**. Total liabilities fall back to
+"liabilities and equity − equity" when a filer doesn't tag them; missing
+retained earnings count as zero and are noted.
+
+**Accruals** (earnings quality)
+
+* Sloan, R. G. (1996). *Do Stock Prices Fully Reflect Information in Accruals
+  and Cash Flows about Future Earnings?* The Accounting Review 71(3), 289–315.
+
+`accruals = (net income − operating cash flow) / average total assets`, TTM,
+using the cash-flow statement rather than Sloan's balance-sheet changes, which
+Hribar and Collins showed are contaminated by mergers and discontinued operations
+(Hribar, P. & Collins, D. W. (2002). *Errors in Estimating Accruals: Implications
+for Empirical Research.* Journal of Accounting Research 40(1), 105–134.
+<https://doi.org/10.1111/1475-679X.00041>). Sloan
+ranked companies rather than using a cut-off; EarningsPulse flags accruals
+**above 10% of assets** as a rule of thumb.
+
+### 6.4 Insider trades (Insiders tab, since 0.6)
+
+* Lakonishok, J. & Lee, I. (2001). *Are Insider Trades Informative?* Review of
+  Financial Studies 14(1), 79–111. <https://doi.org/10.1093/rfs/14.1.79>
+
+Every Form 4 the company's directors, officers and 10% owners filed in the last
+12 months is read (the most recent 200 at most) from SEC EDGAR. Only
+non-derivative transactions coded **P** (open-market or private purchase) and
+**S** (sale) count as trades; grants (A), option exercises (M), tax withholding
+(F), gifts (G) and other codes are only counted. Sales are marked **planned**
+when the form's Rule 10b5-1 checkbox (added in 2023) is ticked or a footnote
+mentions a 10b5-1 plan. Purchases are shown first because Lakonishok and Lee
+found insider purchases predicted returns while sales showed no clear
+predictive power. "Cluster buying" means three or more insiders bought.
+
+### 6.5 Early press-release tone (Portfolio alerts, since 0.6)
+
+When a Portfolio company files an earnings 8-K (Item 2.02), its Exhibit 99.1 is
+scored straight away with the tone model of the company's last analysis (or the
+word list when no model is installed) and compared with the previous earnings
+release. "Up" or "down" means a change of more than 0.05 on the −1 to +1 scale.
+The full analysis follows when the 10-Q or 10-K is filed. Exhibits are found by
+name, or by the document type (EX-99.1) declared in the SEC filing index.
+
 ---
 
 ## 7. "What changed" summary
@@ -320,3 +407,6 @@ equity, ignoring negative equity).
 * Earnings-call transcripts are not included (licensing). The prepared remarks
   and analyst Q&A often carry the strongest tone signal.
 * Scorecard thresholds are generic; compare a company with its own history first.
+* The red-flag screens were estimated on annual data from specific samples
+  (Beneish: 1982–1992 manipulators; Altman: US companies). Applied to trailing
+  quarters and to today's companies they are screens, not predictions.

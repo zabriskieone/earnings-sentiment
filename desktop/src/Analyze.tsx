@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, openExternal, revealFile, isTauri, getEngine, type Company, type Guide, type HistoryItem, type WatchItem, type JobStatus, type ModelsResponse, type Result } from "./api";
 import { ChartCard, CompanyLogo, Icon, Sparkline } from "./components";
 import ChangesTab from "./Changes";
+import RedFlagsCard from "./RedFlags";
+import InsidersTab from "./Insiders";
 
 export type OpenRequest = { company: Company; jobId?: string; at: number };
 
@@ -16,7 +18,7 @@ const QUARTER_OPTIONS = [
   { n: 4, hint: "1 year" }, { n: 6, hint: "1.5 years" }, { n: 8, hint: "2 years" }, { n: 10, hint: "2.5 years" }, { n: 12, hint: "3 years" },
 ];
 
-const TABS = ["Overview", "Financials", "Sentiment", "Changes", "Health", "Sources"] as const;
+const TABS = ["Overview", "Financials", "Sentiment", "Changes", "Health", "Insiders", "Sources"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function Analyze({ theme, guide, secOk, goSettings, goModels, openGuide, openReq, watched, toggleWatch, portfolio, startCompare }: Props) {
@@ -451,6 +453,7 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
             <ChartCard fig={c.pillars} guideKey="pillars" guide={guide} openGuide={openGuide} />
             <ChartCard fig={c.fscore} guideKey="fscore" guide={guide} openGuide={openGuide} />
           </div>
+          <RedFlagsCard rf={r.red_flags} quarter={r.latest.label} openGuide={openGuide} />
           <ChartCard fig={c.health} guideKey="health" guide={guide} openGuide={openGuide} />
           <div className="grid two">
             <div className="card">
@@ -469,6 +472,8 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
           </div>
         </>
       )}
+
+      {tab === "Insiders" && <InsidersTab data={r.insiders} openGuide={openGuide} />}
 
       {tab === "Sources" && (
         <div className="card">

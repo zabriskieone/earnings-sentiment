@@ -200,6 +200,29 @@ export type EvidenceDoc = {
   source_url: string;
 };
 
+export type RedFlagPart = { key: string; name: string; meaning: string; value: number; contribution: number; assumed?: boolean; warning?: boolean };
+export type RedFlagCheck = {
+  available: boolean; reason?: string; score?: number; flag?: boolean; summary?: string; components?: RedFlagPart[];
+  cutoff?: number; assumed?: string[]; zone?: "safe" | "grey" | "distress"; safe?: number; distress?: number;
+  retained_earnings_missing?: boolean; threshold?: number;
+};
+export type RedFlags = {
+  applicable: boolean; reason?: string; count: number; flags: string[];
+  beneish: RedFlagCheck | null; altman: RedFlagCheck | null; accruals: RedFlagCheck | null;
+  history?: { quarter: string; beneish: number | null; altman: number | null; accruals: number | null }[];
+};
+
+export type InsiderTrade = {
+  date: string; code: string; kind: "buy" | "sell"; shares: number | null; price: number | null; value: number | null;
+  owned_after: number | null; direct: boolean; security: string; planned: boolean; owner: string; role: string; url: string; filed: string;
+};
+type InsiderSide = { count: number; people: string[]; shares: number; value: number; planned_value: number };
+export type InsiderData = {
+  days: number; since: string; filings: number; truncated: boolean; errors: number; trades: InsiderTrade[]; routine: Record<string, number>;
+  summary: { buys: InsiderSide; sells: InsiderSide; net_value: number; cluster_buying: boolean; last_buy: InsiderTrade | null;
+    people: { owner: string; role: string; bought: number; sold: number; trades: number; last: string }[] };
+};
+
 export type Result = {
   company: Company;
   latest: { label: string; period_end: string; form: string; filed: string };
@@ -214,6 +237,8 @@ export type Result = {
   table: Record<string, string>[];
   scorecard: { metric: string; value: string; score: number | null }[];
   fscore: { score: number; available: number; signals: { group: string; signal: string; pass: boolean | null }[] } | null;
+  red_flags: RedFlags | null;
+  insiders: InsiderData | null;
   evidence: { quarter: string; docs: EvidenceDoc[] }[];
   sources: { what: string; url: string }[];
   warnings: string[];
@@ -260,6 +285,7 @@ export type WatchItem = {
   tone: number | null; tone_change: number | null; revenue: number | null; revenue_yoy: number | null; eps_yoy: number | null;
   gross_margin: number | null; fscore: number | null; latest: string | null; period_end: string | null;
   analysed_at: number | null; quarters: number | null; model_name: string | null; batch: BatchState | null;
+  red_flags: number | null; red_flag_names: string[] | null; insider_buys: number | null; insider_sells: number | null;
 };
 
 export type BatchSummary = { queued: number; running: number; done: number; errors: number };
@@ -271,7 +297,18 @@ export type WatchResponse = {
 export type Alert = FilingInfo & {
   id: string; ticker: string; name: string; created_at: number; read: boolean;
   job_id: string | null; job_status: "running" | "done" | "error" | null;
+  press_tone?: { tone: number; previous: number | null; previous_date: string | null; change: number | null;
+    direction: "up" | "down" | "flat" | null; method: string; url: string; n_sentences: number } | null;
 };
+
+const sgn = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
+/** "Press release tone +0.21, up from +0.10 last quarter." */
+export function pressToneText(t: NonNullable<Alert["press_tone"]>): string {
+  const base = `Press release tone ${sgn(t.tone)}`;
+  if (t.previous == null || !t.direction) return base + ".";
+  const how = t.direction === "up" ? "up from" : t.direction === "down" ? "down from" : "about the same as";
+  return `${base}, ${how} ${sgn(t.previous)} in the previous release.`;
+}
 
 /** A macOS notification (in the app) or a browser notification (development). Fails silently. */
 export async function notify(title: string, body: string) {
@@ -292,7 +329,7 @@ export async function notify(title: string, body: string) {
 
 export function alertText(a: Alert): string {
   return a.kind === "results"
-    ? `${a.name} released quarterly results (8-K, ${a.filed}).`
+    ? `${a.name} released quarterly results (8-K, ${a.filed}).` + (a.press_tone ? " " + pressToneText(a.press_tone) : "")
     : `${a.name} filed its ${a.form === "10-K" ? "annual report (10-K)" : "quarterly report (10-Q)"} on ${a.filed}.`;
 }
 

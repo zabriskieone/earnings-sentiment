@@ -132,6 +132,29 @@ CHART_GUIDES: dict[str, dict] = {
                 "score lower in a flat year.",
         "terms": ["Piotroski F-Score", "Return on assets"],
     },
+    "redflags": {
+        "title": "Red flags",
+        "what": "Three published screens for trouble that the headline numbers can hide: earnings manipulation "
+                "(Beneish M-Score), financial distress (Altman Z″) and low earnings quality (accruals). Each uses the "
+                "latest four quarters against the four before, from the company's own SEC data.",
+        "read": "Each panel shows the value, where it sits against the published cut-off, and a 'what drives it' list. "
+                "The small line at the bottom shows the last four quarters, so you can see whether it is getting better or worse.",
+        "good": "Beneish below −1.78, Altman Z″ above 2.6, accruals at or below zero. A flag is a reason to read the "
+                "filing closely, not proof of a problem: fast-growing companies often trip Beneish on growth alone, and "
+                "young or loss-making companies naturally score low on Altman. Not applicable to banks and insurers.",
+        "terms": ["Beneish M-Score", "Altman Z″-Score", "Accruals"],
+    },
+    "insiders": {
+        "title": "Insider trades",
+        "what": "What the company's directors, officers and 10% owners bought and sold in the last 12 months, from the "
+                "Form 4 filings they must make within two business days of a trade.",
+        "read": "Purchases are listed first: an insider spending their own money on the shares is the clearer signal. "
+                "Sales are hidden behind a button, and grants, option exercises and shares withheld for tax are only counted.",
+        "good": "Purchases, especially by several insiders around the same time ('cluster buying'). Research (Lakonishok "
+                "and Lee, Review of Financial Studies, 2001) found insider purchases predicted returns, while sales showed "
+                "no clear predictive power. Planned sales under a 10b5-1 plan say even less.",
+        "terms": ["Form 4", "10b5-1 plan"],
+    },
     "health": {
         "title": "Health over time",
         "what": "How the overall health score moved quarter by quarter.",
@@ -201,6 +224,20 @@ GLOSSARY: dict[str, str] = {
     "Liquidity": "Health pillar: ability to pay short-term bills (current ratio and cash cover).",
     "Leverage": "Health pillar: how much debt the company carries relative to equity and cash flow.",
     "Piotroski F-Score": "Nine yes/no checks of improving fundamentals (Piotroski, 2000), scored 0-9.",
+    "Beneish M-Score": "A score built from eight ratios (receivables, margins, asset quality, growth, depreciation, "
+                       "overheads, accruals, leverage) that caught about half of known earnings manipulators before they "
+                       "were discovered (Beneish, Financial Analysts Journal, 1999). Above −1.78 is flagged.",
+    "Altman Z″-Score": "Altman's bankruptcy-risk score in the version for non-manufacturers, which uses book values so "
+                       "no share price is needed: 6.56×working capital + 3.26×retained earnings + 6.72×operating "
+                       "income + 1.05×equity/liabilities (the first three divided by total assets). Above 2.6 safe, "
+                       "1.1–2.6 grey, below 1.1 distress.",
+    "Accruals": "The part of profit that has not (yet) arrived as cash: net income minus operating cash flow. Sloan "
+                "(The Accounting Review, 1996) found that companies with high accruals tended to see earnings and share "
+                "prices fall back. EarningsPulse flags accruals above 10% of average assets.",
+    "Form 4": "The SEC filing a company's directors, officers and 10% owners must make within two business days of "
+              "buying or selling its shares.",
+    "10b5-1 plan": "A trading plan set up in advance, so an insider's sale happens on a schedule rather than at a "
+                   "moment they choose. Sales under such plans say less about the insider's view.",
 }
 
 KPI_HELP = {

@@ -60,6 +60,14 @@ METRICS: dict[str, tuple[str, list[str]]] = {
     "debt_current": ("instant", ["LongTermDebtCurrent", "DebtCurrent"]),
     "commercial_paper": ("instant", ["CommercialPaper", "ShortTermBorrowings"]),
     "shares_outstanding": ("instant", ["CommonStockSharesOutstanding"]),
+    # used by the red-flag checks (Beneish M-Score, Altman Z'', accruals)
+    "receivables": ("instant", ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "AccountsNotesAndLoansReceivableNetCurrent"]),
+    "ppe_net": ("instant", ["PropertyPlantAndEquipmentNet",
+                            "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"]),
+    "depreciation": ("flow", ["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet",
+                              "DepreciationAndAmortization", "Depreciation"]),
+    "retained_earnings": ("instant", ["RetainedEarningsAccumulatedDeficit"]),
+    "liabilities_and_equity": ("instant", ["LiabilitiesAndStockholdersEquity"]),
 }
 
 QUARTER_DAYS = (80, 100)
@@ -206,7 +214,8 @@ def _ttm(df: pd.DataFrame, col: str) -> pd.Series:
 
 def add_derived(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    num = lambda c: pd.to_numeric(df[c], errors="coerce")  # noqa: E731
+    def num(c):  # a metric the filer never tagged is simply missing (NaN)
+        return pd.to_numeric(df[c], errors="coerce") if c in df else pd.Series(np.nan, index=df.index, dtype="float64")
     if df["gross_profit"].isna().any():
         df["gross_profit"] = num("gross_profit").fillna(num("revenue") - num("cost_of_revenue"))
     df["fcf"] = num("ocf") - num("capex").fillna(0)
@@ -226,6 +235,10 @@ def add_derived(df: pd.DataFrame) -> pd.DataFrame:
     for col in ("revenue", "net_income", "eps_diluted", "gross_profit", "operating_income", "fcf"):
         df[f"{col}_yoy"] = _safe_div(num(col) - _lag(df, col, 4), _lag(df, col, 4).abs())
         df[f"{col}_qoq"] = _safe_div(num(col) - _lag(df, col, 1), _lag(df, col, 1).abs())
-    for col in ("revenue", "net_income", "ocf", "fcf", "gross_profit", "operating_income", "eps_diluted"):
+    # total liabilities: tagged directly by most filers; otherwise balance-sheet total minus equity
+    df["liabilities"] = num("liabilities").fillna(num("liabilities_and_equity") - num("equity"))
+    for col in ("revenue", "net_income", "ocf", "fcf", "gross_profit", "operating_income", "eps_diluted", "sga", "depreciation"):
+        if col not in df:
+            df[col] = np.nan
         df[f"{col}_ttm"] = _ttm(df, col)
     return df

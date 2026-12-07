@@ -291,7 +291,13 @@ def analysis_result(job_id: str, theme: str = "light") -> dict:
         "scorecard": [{"metric": label, "value": metric_value(k, h["metrics"].get(k)),
                        "score": h["metric_scores"].get(k)} for k, label in METRIC_LABELS.items()],
         "fscore": a.latest.fscore,
+        "red_flags": (a.latest.redflags or {}) | {"history": [
+            {"quarter": q.fq.label,
+             "beneish": ((q.redflags or {}).get("beneish") or {}).get("score"),
+             "altman": ((q.redflags or {}).get("altman") or {}).get("score"),
+             "accruals": ((q.redflags or {}).get("accruals") or {}).get("score")} for q in a.quarters]},
         "evidence": evidence,
+        "insiders": a.insiders,
         "sources": a.sources(),
         "warnings": a.warnings,
     })
@@ -397,6 +403,10 @@ def snapshot(a: Analysis) -> dict:
         "revenue": col(fin, lbl, "revenue"), "revenue_yoy": col(fin, lbl, "revenue_yoy"),
         "eps_yoy": col(fin, lbl, "eps_diluted_yoy"), "gross_margin": col(fin, lbl, "gross_margin"),
         "fscore": (a.latest.fscore or {}).get("score"),
+        "red_flags": (a.latest.redflags or {}).get("count") if (a.latest.redflags or {}).get("applicable") else None,
+        "red_flag_names": (a.latest.redflags or {}).get("flags", []),
+        "insider_buys": ((a.insiders or {}).get("summary") or {}).get("buys", {}).get("value") if a.insiders else None,
+        "insider_sells": ((a.insiders or {}).get("summary") or {}).get("sells", {}).get("value") if a.insiders else None,
     }
 
 
@@ -636,7 +646,23 @@ def _auto_analyse(item: dict) -> str | None:
     return _start_job(req).id
 
 
-checker = watchlist.Checker(_watch_client, _auto_analyse)
+def _early_tone(item: dict, filing) -> dict | None:
+    """A watched company's results 8-K arrived: score the press release now, with the model its last analysis used."""
+    from .analysis import early_press_tone
+    from .sentiment import finbert_available
+
+    client = _watch_client()
+    if client is None:
+        return None
+    prev = next((h for h in load_history() if h["ticker"] == item["ticker"]), None)
+    mid = (prev or {}).get("model_id")
+    mid = models.active_model() if mid in (None, "active") else mid
+    if mid == "dictionary" or not mid or not finbert_available(mid):
+        mid = None
+    return early_press_tone(client, filing, mid)
+
+
+checker = watchlist.Checker(_watch_client, _auto_analyse, _early_tone)
 
 
 class WatchIn(BaseModel):
@@ -654,7 +680,8 @@ def get_watchlist() -> dict:
         h = hist.get(i["ticker"]) or {}
         snap = {k: h.get(k) for k in ("verdict", "health", "band", "health_change", "tone", "tone_change", "revenue",
                                       "revenue_yoy", "eps_yoy", "gross_margin", "fscore", "latest", "period_end",
-                                      "analysed_at", "quarters", "model_name")}
+                                      "analysed_at", "quarters", "model_name", "red_flags", "red_flag_names",
+                                      "insider_buys", "insider_sells")}
         items.append({k: v for k, v in i.items() if k != "seen"} | snap
                      | {"batch": batch.state.get(i["ticker"])})
     # companies are checked when added, too

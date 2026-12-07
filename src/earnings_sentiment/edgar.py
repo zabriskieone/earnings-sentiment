@@ -6,6 +6,8 @@ Fair access policy: https://www.sec.gov/os/accessing-edgar-data
 
 from __future__ import annotations
 
+import re
+
 import hashlib
 import json
 import threading
@@ -172,6 +174,16 @@ class EdgarClient:
         data = self.get_json(f"{filing.folder_url}/index.json")
         return [item["name"] for item in data["directory"]["item"]]
 
+    def _exhibit_by_type(self, filing: Filing, prefix: str) -> str | None:
+        """Exhibits named freely (e.g. Intel's q326earningsrelease.htm): use the type the filer declared."""
+        try:
+            html = self.get(f"{filing.folder_url}/{filing.accession}-index.htm", ttl_hours=None)
+        except EdgarError:
+            return None
+        docs = [(n, t) for n, t in _index_rows(html) if t.startswith(prefix) and n.lower().endswith((".htm", ".html"))]
+        docs.sort(key=lambda d: (d[1] != f"{prefix}.1", d[1]))  # EX-99.1 first
+        return f"{filing.folder_url}/{docs[0][0]}" if docs else None
+
     def press_release_url(self, filing: Filing) -> str | None:
         """Find Exhibit 99.1 (the earnings press release) in an Item 2.02 8-K."""
         names = self.filing_index(filing)
@@ -181,10 +193,20 @@ class EdgarClient:
             and any(k in n.lower() for k in ("ex99", "ex-99", "exhibit99", "ex_99", "pressrelease"))
         ]
         if not candidates:
-            return None
+            return self._exhibit_by_type(filing, "EX-99")
         # Prefer 99.1 over 99.2 (CFO commentary etc.)
         candidates.sort(key=lambda n: (("991" not in n.replace(".", "").replace("-", "").replace("_", "")), len(n)))
         return f"{filing.folder_url}/{candidates[0]}"
+
+
+def _index_rows(html: str) -> list[tuple[str, str]]:
+    """(document name, SEC type) for each row of a filing's -index.htm table."""
+    out = []
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S | re.I):
+        cells = [re.sub(r"<[^>]+>|&nbsp;", " ", c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S | re.I)]
+        if len(cells) >= 4 and cells[2]:
+            out.append((cells[2].split()[0], cells[3].upper()))
+    return out
 
 
 def _d(s: str) -> date:

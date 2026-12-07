@@ -27,10 +27,20 @@ every quarterly result a company files with the US SEC and shows:
   calendar quarter so different fiscal years compare fairly.
 * **Downloadable report** in HTML (interactive charts, works offline) or PDF,
   plus CSV/JSON data.
-* **Ready to share** *(new in 0.5)*: a short tour on first launch, a notice when a new
+* **Red flags** *(new in 0.6)*: three published screens in the Health tab, the Overview
+  and the Portfolio table: earnings manipulation (Beneish M-Score), financial distress
+  (Altman Z″, no share price needed) and earnings quality (accruals), each showing
+  what drives it. Not applied to banks and insurers.
+* **Insider trades** *(new in 0.6)*: what directors and officers bought and sold in the
+  last 12 months (SEC Form 4). Open-market purchases come first; planned 10b5-1 sales
+  are marked; grants and tax withholding are only counted.
+* **Early tone** *(new in 0.6)*: when a Portfolio company releases results, its press
+  release is scored straight away and the alert says whether tone rose or fell vs the
+  previous release, days or weeks before the 10-Q arrives.
+* **Ready to share** *(0.5)*: a short tour on first launch, a notice when a new
   version is out, one-click **backup and restore** of your portfolio and settings, and
   **Copy diagnostics** (with your name and e-mail removed) for when something needs fixing.
-* **Keyboard and accessibility** *(new in 0.5)*: press **⌘K** to jump to any company or
+* **Keyboard and accessibility** *(0.5)*: press **⌘K** to jump to any company or
   screen, **⌘1–5** to switch screens, **⌘+ / ⌘−** or Settings → Text size for larger text,
   visible keyboard focus, and labels for VoiceOver.
 
@@ -200,7 +210,8 @@ Every dashboard has six tabs. Light and dark mode follow your Mac, or switch wit
 | **Financials** | Revenue/net income, YoY growth, margins, cash flow and buybacks, net cash vs debt, quarterly table |
 | **Sentiment** | Tone index, tone by document and method, LM word categories, risk-factor length, and the **evidence sentences** behind each score |
 | **Changes** *(Mac app)* | New, reworded and dropped sentences in the MD&A or risk factors vs a year ago or last quarter, with word-level highlights |
-| **Health** | Pillar scores, health trend, Piotroski F-Score with every signal |
+| **Health** | Pillar scores, health trend, Piotroski F-Score with every signal, red flags (Beneish, Altman Z″, accruals) |
+| **Insiders** *(Mac app)* | Insider purchases and sales from Form 4, last 12 months, purchases first |
 | **Guide** | A primer for beginners, every chart explained, and a searchable glossary |
 | **Sources & method** | Links to every filing used and a method summary |
 
@@ -208,8 +219,16 @@ Every dashboard has six tabs. Light and dark mode follow your Mac, or switch wit
 
 ![Changes tab](docs/images/app-changes.png)
 
+**Red flags** (Health tab): each screen shows its value against the published cut-off, what drives it, and the last four quarters.
+
+![Red flags](docs/images/app-redflags.png)
+
+**Insiders**: open-market purchases first, then sales (planned 10b5-1 sales marked), and a summary by person.
+
+![Insider trades](docs/images/app-insiders.png)
+
 **Portfolio** lists every company you follow with its latest verdict, health, tone, revenue
-growth, margins and F-Score, and alerts you when one files new results.
+growth, margins, F-Score and red flags, and alerts you when one files new results.
 
 ![Portfolio](docs/images/app-portfolio.png)
 
@@ -239,6 +258,10 @@ Press **⌘K** from anywhere to open a company or jump to a screen or setting:
 * Loughran & McDonald (2011), *Journal of Finance* 66(1) — finance sentiment word lists. <https://doi.org/10.1111/j.1540-6261.2010.01625.x>
 * Araci (2019), *FinBERT* — <https://arxiv.org/abs/1908.10063>, model [`ProsusAI/finbert`](https://huggingface.co/ProsusAI/finbert)
 * Piotroski (2000), *Journal of Accounting Research* 38 — F-Score. <https://doi.org/10.2307/2672906>
+* Beneish (1999), *Financial Analysts Journal* 55(5) — M-Score. <https://doi.org/10.2469/faj.v55.n5.2296>
+* Altman (1968), *Journal of Finance* 23(4) — Z-Score (Z″ book-value variant used). <https://doi.org/10.1111/j.1540-6261.1968.tb00843.x>
+* Sloan (1996), *The Accounting Review* 71(3) — accruals and earnings quality.
+* Lakonishok & Lee (2001), *Review of Financial Studies* 14(1) — insider trades. <https://doi.org/10.1093/rfs/14.1.79>
 * Li (2010), *Journal of Accounting Research* 48(5) — MD&A tone predicts future performance. <https://doi.org/10.1111/j.1475-679X.2010.00382.x>
 * Cohen, Malloy & Nguyen (2020), *Lazy Prices*, *Journal of Finance* 75(3) — changes in 10-K/10-Q wording predict future returns (basis of the Changes tab). <https://doi.org/10.1111/jofi.12885>
 
@@ -267,6 +290,8 @@ src/earnings_sentiment/
   watchlist.py                 followed companies, new-filing checks and alerts
   compare.py                   side-by-side comparison by calendar quarter
   support.py                   update check, backup/restore, diagnostics
+  redflags.py                  Beneish M-Score, Altman Z″, accruals
+  insiders.py                  insider trades from SEC Form 4
   charts.py                    Plotly charts
   explain.py                   "how to read" guides and glossary
   logos.py                     company logos with monogram fallback

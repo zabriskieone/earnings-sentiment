@@ -95,11 +95,14 @@ def remove(ticker: str) -> None:
 
 
 def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = None,
-          max_age_hours: float = FRESH_HOURS) -> list[dict]:
+          max_age_hours: float = FRESH_HOURS,
+          on_results: Callable[[dict, Filing], dict | None] | None = None) -> list[dict]:
     """Look for new filings. Returns the new alerts (also saved to alerts.json).
 
     on_report(item) is called for each company with a new 10-Q/10-K; it may start an
     analysis and return its job id, which is stored on the alert.
+    on_results(item, filing) is called for each new earnings 8-K; it may score the press
+    release and return {tone, previous, change, ...}, which is stored on the alert.
     """
     new_alerts: list[dict] = []
     for item in load():
@@ -123,6 +126,11 @@ def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = 
             a = _describe(f) | {"id": uuid.uuid4().hex[:10], "ticker": item["ticker"], "name": item["name"],
                                 "created_at": time.time(), "read": False,
                                 "job_id": job_id if f.form in ("10-Q", "10-K") else None}
+            if f.form == "8-K" and on_results:
+                try:
+                    a["press_tone"] = on_results(item, f)
+                except Exception:  # noqa: BLE001 - the alert matters more than the early tone
+                    a["press_tone"] = None
             new_alerts.insert(0, a)
         _save_item(item)
     if new_alerts:
@@ -155,8 +163,9 @@ def clear_alerts() -> None:
 class Checker:
     """Background loop: check on start, then every CHECK_EVERY_SECONDS while the engine runs."""
 
-    def __init__(self, make_client: Callable[[], EdgarClient | None], on_report: Callable[[dict], str | None]):
-        self.make_client, self.on_report = make_client, on_report
+    def __init__(self, make_client: Callable[[], EdgarClient | None], on_report: Callable[[dict], str | None],
+                 on_results: Callable[[dict, Filing], dict | None] | None = None):
+        self.make_client, self.on_report, self.on_results = make_client, on_report, on_results
         self.wake = threading.Event()
         self.running = False
         self.last_run: float | None = None
@@ -171,7 +180,7 @@ class Checker:
             return []
         self.running = True
         try:
-            out = check(client, self.on_report, max_age_hours=0)
+            out = check(client, self.on_report, max_age_hours=0, on_results=self.on_results)
             self.last_error = ""
             return out
         except Exception as exc:

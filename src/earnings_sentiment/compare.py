@@ -107,6 +107,10 @@ def chart(analyses: list[Analysis], key: str, mode: str) -> go.Figure:
     return fig
 
 
+def _rf(key):
+    return lambda a, q: _num(((q.redflags or {}).get(key) or {}).get("score"))
+
+
 # metric key, label, getter, format, higher is better?
 METRICS = [
     ("revenue_yoy", "Revenue growth (YoY)", _fin("revenue_yoy"), "pct_signed", True),
@@ -119,6 +123,9 @@ METRICS = [
     ("debt_to_equity", "Debt to equity", _fin("debt_to_equity"), "x", False),
     ("health", "Health score", _health, "int", True),
     ("tone", "Tone index", _tone, "signed", True),
+    ("altman", "Altman Z″ (distress risk)", _rf("altman"), "x2", True),
+    ("beneish", "Beneish M-Score (manipulation risk)", _rf("beneish"), "signed", False),
+    ("accruals", "Accruals / assets (TTM)", _rf("accruals"), "pct_signed", False),
 ]
 
 
@@ -133,6 +140,8 @@ def _fmt(v, kind: str) -> str:
         return f"{v:.2f}×"
     if kind == "int":
         return f"{v:.0f}"
+    if kind == "x2":
+        return f"{v:.2f}"
     return f"{v:+.2f}"
 
 

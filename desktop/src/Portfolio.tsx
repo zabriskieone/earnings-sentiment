@@ -10,7 +10,7 @@ type Props = {
   startCompare: (tickers: string[]) => void;
 };
 
-type SortKey = "ticker" | "verdict" | "health" | "health_change" | "tone" | "revenue_yoy" | "gross_margin" | "fscore" | "filed";
+type SortKey = "ticker" | "verdict" | "health" | "health_change" | "tone" | "revenue_yoy" | "gross_margin" | "fscore" | "red_flags" | "filed";
 
 const COLS: { key: SortKey; label: string; title: string; num?: boolean }[] = [
   { key: "ticker", label: "Company", title: "Sort by ticker" },
@@ -20,6 +20,7 @@ const COLS: { key: SortKey; label: string; title: string; num?: boolean }[] = [
   { key: "revenue_yoy", label: "Revenue YoY", title: "Latest quarter's revenue vs the same quarter a year ago", num: true },
   { key: "gross_margin", label: "Gross margin", title: "Latest quarter", num: true },
   { key: "fscore", label: "F-Score", title: "Piotroski F-Score, 0-9 (higher is stronger)", num: true },
+  { key: "red_flags", label: "Flags", title: "Red flags: earnings manipulation (Beneish), financial distress (Altman Z″), low earnings quality (accruals)", num: true },
   { key: "filed", label: "Latest filing", title: "Most recent 10-Q, 10-K or earnings 8-K" },
 ];
 
@@ -257,6 +258,11 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
                       <td className={`num ${i.revenue_yoy == null ? "" : i.revenue_yoy >= 0 ? "up" : "down"}`}>{pct(i.revenue_yoy)}</td>
                       <td className="num">{pct(i.gross_margin, false)}</td>
                       <td className="num">{i.fscore == null ? "–" : `${i.fscore}/9`}</td>
+                      <td className="num">{i.red_flags == null ? <span className="muted">–</span>
+                        : i.red_flags === 0 ? <span className="muted small">None</span>
+                        : <span className="pill down rf-pill" title={(i.red_flag_names ?? []).join("\n")}
+                            aria-label={`${i.red_flags} red flag${i.red_flags > 1 ? "s" : ""}: ${(i.red_flag_names ?? []).join(", ")}`}>
+                            <Icon name="flag" size={12} /> {i.red_flags}</span>}</td>
                       <td>{i.last_filing ? <button className="link-btn small" onClick={() => openExternal(i.last_filing!.url)}>
                         {i.last_filing.form === "8-K" ? "Results 8-K" : i.last_filing.form} · {i.last_filing.filed}</button> : <span className="muted small">–</span>}
                         {i.latest && <div className="muted tiny">analysed: {i.latest}</div>}</td>
@@ -302,6 +308,10 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
                         api("/api/alerts/read", { method: "POST", body: JSON.stringify({ id: a.id }) }).then(reload);
                         open(a, a.job_status === "done" ? a.job_id : null);
                       }}>{a.job_status === "done" ? "Analysis ready, open" : "Analyse"}</button>))}
+                    {a.kind === "results" && a.press_tone?.direction && (
+                      <span className={`pill ${a.press_tone.direction === "up" ? "up" : a.press_tone.direction === "down" ? "down" : ""}`}>
+                        {a.press_tone.direction === "up" ? "▲" : a.press_tone.direction === "down" ? "▼" : "●"} Tone vs last release</span>)}
+                    {a.kind === "results" && a.press_tone?.url && <button className="link-btn small" onClick={() => openExternal(a.press_tone!.url)}>Press release <Icon name="external" size={11} /></button>}
                     {a.kind === "results" && <span className="muted small">Full analysis when the 10-Q/10-K is filed</span>}
                     <button className="link-btn small" onClick={() => openExternal(a.url)}>Filing <Icon name="external" size={11} /></button>
                   </div>

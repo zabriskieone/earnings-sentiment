@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable
 
 import pandas as pd
@@ -13,6 +13,8 @@ from . import config
 from .edgar import Company, EdgarClient, EdgarError, Filing, match_press_release
 from .financials import quarterly_table
 from .health import health_band, piotroski, scorecard
+from .redflags import red_flags
+from . import insiders as insiders_mod
 from .periods import FiscalQuarter, fiscal_quarter
 from .sentiment import FinBertUnavailable, finbert_available, load_lm_dictionary, score_document
 from .textextract import clean_press_release, extract_section, html_to_text
@@ -36,6 +38,7 @@ class QuarterResult:
     docs: dict[str, dict] = field(default_factory=dict)
     health: dict | None = None
     fscore: dict | None = None
+    redflags: dict | None = None
 
 
 @dataclass
@@ -49,6 +52,9 @@ class Analysis:
     generated_at: str
     warnings: list[str] = field(default_factory=list)
     model_id: str | None = None
+    sic: str = ""
+    sic_description: str = ""
+    insiders: dict | None = None
 
     @property
     def model_name(self) -> str:
@@ -95,6 +101,11 @@ class Analysis:
             row.update(q.health["pillars"])
             row["fscore"] = q.fscore["score"] if q.fscore else None
             row["fscore_available"] = q.fscore["available"] if q.fscore else None
+            rf = q.redflags or {}
+            row["beneish"] = (rf.get("beneish") or {}).get("score")
+            row["altman_z2"] = (rf.get("altman") or {}).get("score")
+            row["accruals"] = (rf.get("accruals") or {}).get("score")
+            row["red_flags"] = rf.get("count")
             rows.append(row)
         df = pd.DataFrame(rows)
         return df.set_index("label", drop=False) if not df.empty else df
@@ -138,6 +149,7 @@ class Analysis:
                     "sentiment": q.docs,
                     "health": q.health,
                     "piotroski": q.fscore,
+                    "red_flags": q.redflags,
                 }
                 for q in self.quarters
             ],
@@ -175,6 +187,58 @@ def _store_doc(client: EdgarClient, key: str, data: dict) -> None:
     path = client.cache_dir / "sentiment" / f"{key}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def score_press_release(client: EdgarClient, pr: Filing, model_id: str | None) -> tuple[str | None, dict | None]:
+    """(Exhibit 99.1 URL, scored document) for an earnings 8-K; cached per filing and model."""
+    url = client.press_release_url(pr)
+    if not url:
+        return None, None
+    key = f"{pr.acc_nodash}_press_{model_id or 'lm'}_v{config.SENTIMENT_VERSION}"
+    doc = _cached_doc(client, key)
+    if doc is None:
+        text = clean_press_release(html_to_text(client.get(url)))
+        doc = score_document(text, "press", url, model_id).to_dict()
+        _store_doc(client, key, doc)
+    return url, doc
+
+
+def doc_tone(doc: dict | None) -> float | None:
+    """One document's tone, -1 to +1: the AI model's score when it ran, else the word-list net tone."""
+    if not doc:
+        return None
+    if doc.get("finbert"):
+        return doc["finbert"]["score"]
+    return (doc.get("lm") or {}).get("net_tone")
+
+
+def early_press_tone(client: EdgarClient, filing: Filing, model_id: str | None) -> dict | None:
+    """Score a just-filed earnings press release and compare it with the company's previous one.
+
+    Runs when a Portfolio company's results 8-K (Item 2.02) arrives, days or weeks before the 10-Q/10-K.
+    """
+    url, doc = score_press_release(client, filing, model_id)
+    tone = doc_tone(doc)
+    if tone is None:
+        return None
+    earlier = [f for f in client.filings(filing.cik, forms=("8-K",))
+               if "2.02" in f.items and f.filing_date < filing.filing_date - timedelta(days=30)]
+    prev_tone, prev_date = None, None
+    for f in sorted(earlier, key=lambda f: f.filing_date, reverse=True)[:2]:  # the release a quarter earlier
+        try:
+            _, d = score_press_release(client, f, model_id)
+        except Exception:  # noqa: BLE001
+            continue
+        prev_tone = doc_tone(d)
+        if prev_tone is not None:
+            prev_date = f.filing_date.isoformat()
+            break
+    change = tone - prev_tone if prev_tone is not None else None
+    return {"tone": round(tone, 3), "previous": None if prev_tone is None else round(prev_tone, 3),
+            "previous_date": prev_date, "change": None if change is None else round(change, 3),
+            "direction": None if change is None else ("up" if change > 0.05 else "down" if change < -0.05 else "flat"),
+            "method": "AI model" if doc.get("finbert") else "word list", "url": url,
+            "n_sentences": doc.get("n_sentences")}
 
 
 def analyze(ticker: str, n_quarters: int = 8, use_finbert: bool = True,
@@ -259,16 +323,10 @@ def analyze(ticker: str, n_quarters: int = 8, use_finbert: bool = True,
         if pr:
             try:
                 q.press_filing = pr
-                url = client.press_release_url(pr)
+                say(base + step * 0.75, f"{fq.label}: scoring earnings press release")
+                url, doc = score_press_release(client, pr, model_id)
                 q.press_url = url
-                if url:
-                    key = f"{pr.acc_nodash}_press_{model_id or 'lm'}_v{config.SENTIMENT_VERSION}"
-                    doc = _cached_doc(client, key)
-                    if doc is None:
-                        say(base + step * 0.75, f"{fq.label}: scoring earnings press release")
-                        text = clean_press_release(html_to_text(client.get(url)))
-                        doc = score_document(text, "press", url, model_id).to_dict()
-                        _store_doc(client, key, doc)
+                if doc:
                     q.docs["press"] = doc
             except (EdgarError, FinBertUnavailable) as exc:
                 warnings.append(f"{fq.label} press release: {exc}")
@@ -282,9 +340,19 @@ def analyze(ticker: str, n_quarters: int = 8, use_finbert: bool = True,
             q.health = sc.to_dict() | {"band": health_band(sc.overall)}
             fs = piotroski(fin, fq)
             q.fscore = fs.to_dict() if fs else None
+            q.redflags = red_flags(fin, fq, sub.get("sic"))
         else:
             warnings.append(f"{fq.label}: financial data not yet available in XBRL facts.")
         quarters.append(q)
+
+    # ---- insider trades (Form 4), last 12 months; never fail an analysis over them
+    insider_data = None
+    try:
+        say(0.97, "Reading insider trades (Form 4)")
+        insider_data = insiders_mod.insider_activity(
+            client, company.cik, progress=lambda i, n: say(0.97 + 0.025 * i / max(n, 1), f"Reading insider trades (Form 4) {i + 1}/{n}"))
+    except Exception as exc:  # noqa: BLE001
+        warnings.append(f"Insider trades could not be read: {exc}")
 
     say(1.0, "Done")
     return Analysis(
@@ -297,4 +365,7 @@ def analyze(ticker: str, n_quarters: int = 8, use_finbert: bool = True,
         dictionary_source=load_lm_dictionary()[1],
         generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         warnings=warnings,
+        sic=str(sub.get("sic") or ""),
+        sic_description=sub.get("sicDescription") or "",
+        insiders=insider_data,
     )

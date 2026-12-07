@@ -177,6 +177,41 @@ def build_insights(a: Analysis) -> list[Insight]:
         if q.fscore:
             txt += f"; Piotroski F-Score {q.fscore['score']}/{q.fscore['available']}"
         out.append(Insight("Health", txt + ".", sig))
+
+    # ---- insider trades (Form 4), last 12 months; purchases carry the signal (Lakonishok & Lee, 2001)
+    ins = (a.insiders or {}).get("summary")
+    if ins:
+        buys, sells = ins["buys"], ins["sells"]
+        if buys["count"]:
+            who = buys["people"]
+            lb = ins.get("last_buy") or {}
+            txt = (f"{len(who)} insider{'s' if len(who) > 1 else ''} bought {money(buys['value'])} of shares on the open market "
+                   f"in the last 12 months" + (" (several insiders buying at once)" if ins.get("cluster_buying") else "")
+                   + (f"; most recently {lb.get('owner')} ({lb.get('role')}) on {lb.get('date')}" if lb else "") + ".")
+            out.append(Insight("Insiders", txt, "positive"))
+        elif sells["count"]:
+            planned = sells["planned_value"] / sells["value"] if sells["value"] else 0
+            out.append(Insight("Insiders", f"No insider purchases in the last 12 months; insiders sold {money(sells['value'])}"
+                               + (f" ({planned:.0%} under pre-arranged 10b5-1 plans)" if planned else "")
+                               + ". Sales are common (pay, taxes, diversification) and say less than purchases.", "neutral"))
+
+    # ---- red flags (Beneish, Altman Z'', accruals); see redflags.py
+    rf = q.redflags or {}
+    if rf.get("applicable"):
+        bits = []
+        b, z, c = rf.get("beneish") or {}, rf.get("altman") or {}, rf.get("accruals") or {}
+        if b.get("flag"):
+            bits.append(f"Beneish M-Score {b['score']:+.2f} is above {b['cutoff']}, the level linked to earnings manipulation")
+        if z.get("flag"):
+            bits.append(f"Altman Z″ {z['score']:.2f} is in the distress zone (below {z['distress']})")
+        if c.get("flag"):
+            bits.append(f"accruals are {c['score'] * 100:.0f}% of assets, so profit is running well ahead of cash")
+        if bits:
+            out.append(Insight("Red flags", "Red flag" + ("s" if len(bits) > 1 else "") + ": " + "; ".join(bits)
+                               + ". Worth a closer look in the filing; see the Health tab.", "negative"))
+        elif any(x.get("available") for x in (b, z, c)):
+            grey = " (Altman Z″ is in the grey zone)" if z.get("zone") == "grey" else ""
+            out.append(Insight("Red flags", f"No red flags from the manipulation, distress and earnings-quality checks{grey}.", "neutral"))
     return out
 
 

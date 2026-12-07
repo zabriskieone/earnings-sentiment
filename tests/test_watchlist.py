@@ -67,3 +67,21 @@ def test_old_filings_never_alert_and_remove_works():
     assert watchlist.check(c) == []
     watchlist.remove("aapl")
     assert watchlist.load() == []
+
+
+def test_results_alert_carries_early_press_tone_and_survives_errors():
+    c = FakeClient()
+    watchlist.add(c, "AAPL")
+    today = date.today().isoformat()
+    c.rows = [("8-K", "0001-7", today, "", "r.htm", "2.02")] + c.rows
+    seen = []
+    tone = {"tone": 0.3, "previous": 0.2, "change": 0.1, "direction": "up"}
+    new = watchlist.check(c, on_results=lambda item, f: seen.append(f.accession) or tone)
+    assert seen == ["0001-7"] and new[0]["press_tone"] == tone
+
+    c.rows = [("8-K", "0001-6", today, "", "s.htm", "2.02")] + c.rows
+
+    def boom(item, f):
+        raise RuntimeError("model missing")
+    new = watchlist.check(c, on_results=boom)
+    assert len(new) == 1 and new[0]["press_tone"] is None  # the alert still arrives
