@@ -200,12 +200,14 @@ export function GuidePage({ guide, target, clearTarget }: { guide: Guide | null;
 // ================================================================ Settings
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, textScale, setTextScale, startTour, update, checkUpdate, reloadWatch }: {
+export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, textScale, setTextScale, startTour, update, checkUpdate, reloadWatch, glass, setGlass }: {
   settings: Settings | null; onSaved: (s: Settings) => void; theme: Settings["theme"];
   setTheme: (t: Settings["theme"]) => void; goModels: () => void;
   textScale: number; setTextScale: (v: number) => void; startTour: () => void;
   update: UpdateInfo | null; checkUpdate: (force?: boolean) => Promise<UpdateInfo>; reloadWatch: () => Promise<void>;
+  glass: Settings["glass"]; setGlass: (g: Settings["glass"]) => void;
 }) {
+  const [sec, setSec] = useState<string>("identity");
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string; path?: string } | null>(null);
   const [diag, setDiag] = useState("");
   const [diagMsg, setDiagMsg] = useState("");
@@ -346,10 +348,36 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
     { key: "logs", label: "Logs", sub: "Engine log for troubleshooting" },
   ];
 
-  return (
-    <div className="page narrow">
-      <div className="page-head" data-tauri-drag-region><h2 data-tauri-drag-region>Settings</h2></div>
+  const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+  const sinceText = (t: number | null | undefined) => {
+    if (!t) return "No backup yet";
+    const d = Math.floor((Date.now() / 1000 - t) / 86400);
+    return d <= 0 ? "Last backup today" : `Last backup ${d} day${d > 1 ? "s" : ""} ago`;
+  };
+  const SECTIONS: { id: string; name: string; status: string; warn?: boolean; icon: string }[] = [
+    { id: "identity", name: "SEC identity", icon: "user", status: settings?.sec_user_agent_valid ? "Set · sent only to sec.gov" : "Needed to analyse", warn: !settings?.sec_user_agent_valid },
+    { id: "appearance", name: "Appearance", icon: "sun", status: `${cap(theme)} · ${cap(glass)} glass` },
+    { id: "models", name: "Tone models", icon: "models", status: settings?.active_model ? (settings.active_model_name || settings.active_model) : "Word list only" },
+    { id: "storage", name: "Storage", icon: "folder", status: `${fmtBytes(total)} in total` },
+    { id: "backup", name: "Backup", icon: "download", status: sinceText(settings?.last_backup), warn: !settings?.last_backup },
+    { id: "help", name: "Help", icon: "help", status: "Tour, diagnostics, shortcuts" },
+    { id: "updates", name: "Updates & about", icon: "refresh", status: update?.newer ? `${update.latest} available` : `Version ${update?.current ?? settings?.version ?? ""}`.trim(), warn: !!update?.newer },
+  ];
 
+  return (
+    <div className="page settings-page">
+      <div className="page-head" data-tauri-drag-region><h2 data-tauri-drag-region>Settings</h2></div>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {SECTIONS.map((x) => (
+            <button key={x.id} className={sec === x.id ? "on" : ""} onClick={() => setSec(x.id)} aria-current={sec === x.id ? "page" : undefined}>
+              <Icon name={x.icon} size={16} />
+              <span><b>{x.name}</b><small className={x.warn ? "warn" : ""}>{x.status}</small></span>
+            </button>
+          ))}
+        </nav>
+        <div className="settings-panel">
+          {sec === "identity" && (<>
       <div className="card setting">
         <h3>Your SEC identity</h3>
         <p className="muted">The SEC asks every app that downloads filings to identify itself
@@ -376,7 +404,8 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
         </div>
         {msg && <p className={msg.ok ? "ok small" : "error small"}>{msg.text}</p>}
       </div>
-
+          </>)}
+          {sec === "appearance" && (<>
       <div className="card setting">
         <h3>Appearance</h3>
         <div className="appearance">
@@ -402,9 +431,32 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
             </div>
           </div>
         </div>
+        <div className="appearance">
+          <div>
+            <span className="muted small" id="glass-label">Glass</span>
+            <div className="segmented" role="radiogroup" aria-labelledby="glass-label">
+              {([["off", "Off"], ["frosted", "Frosted"], ["liquid", "Liquid"]] as const).map(([g, label]) => (
+                <button key={g} className={glass === g ? "on" : ""} onClick={() => setGlass(g)} role="radio" aria-checked={glass === g}>{label}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <p className="muted small">{glass === "liquid" ? "Liquid floats the sidebar like macOS Tahoe's Liquid Glass; it looks best on macOS 26 or later."
+          : glass === "frosted" ? "Frosted lets colour through the sidebar and the top bar while keeping cards solid and easy to read."
+          : "Solid surfaces, no transparency."} If "Reduce transparency" is on in macOS Accessibility settings, glass is turned off.</p>
         <p className="muted small">Text size also works with {navigator.platform.includes("Mac") ? "⌘" : "Ctrl+"}+ and {navigator.platform.includes("Mac") ? "⌘" : "Ctrl+"}−.</p>
       </div>
-
+          </>)}
+          {sec === "models" && (<>
+      <div className="card setting">
+        <h3>Tone models</h3>
+        <p className="muted">The AI model that scores management's tone. Every model runs on this Mac; nothing is sent anywhere.</p>
+        <div className="kv"><span>Active model</span><b>{settings?.active_model ? (settings.active_model_name || settings.active_model) : "Word list only (no model)"}</b></div>
+        <div className="kv"><span>On disk</span><b>{fmtBytes(storage?.sizes.models ?? 0)}</b></div>
+        <div className="row" style={{ marginTop: 12 }}><button className="btn" onClick={goModels}><Icon name="models" size={15} /> Manage models</button></div>
+      </div>
+          </>)}
+          {sec === "storage" && (<>
       <div className="card setting">
         <div className="card-head"><h3>Storage</h3><span className="muted small">{fmtBytes(total)} in total</span></div>
         <p className="muted">Filings, models and AI summaries are kept together in one folder. You can move it, for example to an external drive.</p>
@@ -432,7 +484,8 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
         </div>
         {logFile && <p className="muted small">Engine log: <code>{logFile}</code></p>}
       </div>
-
+          </>)}
+          {sec === "backup" && (<>
       <div className="card setting">
         <h3>Back up and restore</h3>
         <p className="muted">One small file with your portfolio, alerts, recent analyses and settings. Use it to move to a new Mac or to
@@ -445,7 +498,8 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
         {backupMsg && <p className={`small ${backupMsg.ok ? "ok" : "error"}`} role="status">{backupMsg.text}{" "}
           {backupMsg.path && <button className="link-btn inline" onClick={() => revealFile(backupMsg.path!)}>Show in Finder</button>}</p>}
       </div>
-
+          </>)}
+          {sec === "help" && (<>
       <div className="card setting">
         <h3>Help</h3>
         <div className="row wrap">
@@ -461,9 +515,10 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
           {SHORTCUTS.map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}
         </tbody></table>
       </div>
-
+          </>)}
+          {sec === "updates" && (<>
       <div className="card setting">
-        <div className="card-head"><h3>Version and updates</h3><span className="muted small">EarningsPulse {update?.current ?? ""}</span></div>
+        <div className="card-head"><h3>Version and updates</h3><span className="muted small">EarningsPulse {update?.current ?? settings?.version ?? ""}</span></div>
         {update?.newer ? (
           <div className="callout"><Icon name="download" size={16} />
             <div><b>Version {update.latest} is available</b>{update.published && <span className="muted"> (released {update.published})</span>}.
@@ -477,13 +532,15 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
         )}
         <button className="btn ghost small" style={{ marginTop: 10 }} onClick={runUpdateCheck} disabled={checking}><Icon name="refresh" size={14} /> {checking ? "Checking…" : "Check now"}</button>
       </div>
-
       <div className="card setting">
         <h3>About</h3>
         <p className="muted small">EarningsPulse is a free, open-source hobby research tool. Automated text and ratio analysis of public
           SEC filings; not investment advice. Verify figures against the linked filings.</p>
         <button className="btn ghost" onClick={() => openExternal("https://github.com/zabriskieone/earnings-sentiment")}>
           <Icon name="external" size={14} /> Project on GitHub</button>
+      </div>
+          </>)}
+        </div>
       </div>
     </div>
   );

@@ -168,6 +168,28 @@ and litigious measures say more about them. Up to 600 sentences per document are
 scored, which covers the whole MD&A of most filings. The model is downloaded
 once (about 440 MB) and runs on CPU.
 
+**Other models.** The same scoring applies to every model on the Models screen:
+FinBERT-tone (`yiyanghkust/finbert-tone`), DistilRoBERTa
+(`mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis`) and, since
+0.7, two MIT-licensed DeBERTa models: DeBERTa-v3 Finance
+(`mrm8488/deberta-v3-ft-financial-news-sentiment-analysis`, DeBERTa-v3-small
+tuned on Financial PhraseBank) and DeBERTa Finance
+(`RashidNLP/Finance-Sentiment-Classification`, tuned on four finance datasets).
+Each is converted to ONNX by `tools/export_models.py` and must match the original
+model's labels on test sentences exactly before it is published. Accuracy figures
+on model cards are measured on each model's own training data, so compare models
+on your companies rather than on those numbers.
+
+**Your own model (since 0.7).** Models → Add your own accepts an ONNX model with a
+fast tokenizer (`tokenizer.json`) and a `config.json`, from Hugging Face, a folder
+or a `.zip` link. It is accepted only if its three labels map to positive,
+negative and neutral and its inputs are ones the app provides. It is then timed
+on 20 sample sentences and its labels are compared with the active model's on the
+same sentences ("agreement"). ONNX files hold a graph and weights rather than
+code, so loading one does not run code from its author; pickled PyTorch files are
+never loaded. Models with different training produce different tone levels:
+compare each with its own history, not with another model's numbers.
+
 ### 5.3 Tone index (headline number)
 
 **Tone index** = mean of the MD&A score and the press-release score, using

@@ -7,16 +7,55 @@ type Figure = { data: unknown[]; layout: Record<string, unknown> };
 let plotlyPromise: Promise<any> | null = null;
 const loadPlotly = () => (plotlyPromise ??= import("plotly.js-dist-min").then((m: any) => m.default ?? m));
 
-export function Chart({ fig, height }: { fig: Figure; height?: number }) {
+export type Headline = { x: string[]; keepLegend?: boolean; items: { name: string; color: string | null; values: string[] }[] };
+
+const headlineOf = (fig?: Figure): Headline | null => ((fig?.layout as any)?.meta?.headline as Headline) ?? null;
+
+/** "<b>Title</b><br><span>subtitle</span>" -> ["Title", "subtitle"] */
+function splitTitle(fig: Figure): [string, string] {
+  const raw: string = (fig.layout as any)?.title?.text ?? "";
+  const [t, ...rest] = raw.split(/<br\s*\/?>/i);
+  const strip = (x: string) => x.replace(/<[^>]+>/g, "").trim();
+  return [strip(t), strip(rest.join(" "))];
+}
+
+export function Chart({ fig, height, onHover }: { fig: Figure; height?: number; onHover?: (i: number | null) => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const hoverRef = useRef(onHover);
+  hoverRef.current = onHover;
   useEffect(() => {
     let alive = true;
-    const el = ref.current;
+    const el = ref.current as any;
+    const hl = headlineOf(fig);
     loadPlotly().then((Plotly) => {
       if (!alive || !el) return;
-      const layout = { ...fig.layout, autosize: true, ...(height ? { height } : {}) };
-      delete (layout as any).width;
-      Plotly.react(el, fig.data, layout, { displayModeBar: false, responsive: true });
+      let data = fig.data as any[];
+      const layout: any = { ...fig.layout, autosize: true, ...(height ? { height } : {}) };
+      delete layout.width;
+      if (hl) {
+        // the card header shows the title and the values; the plot keeps only the data
+        layout.title = { text: "" };
+        layout.margin = { ...(layout.margin || {}), t: hl.keepLegend ? 34 : 14 };
+        layout.height = (layout.height || 344) - ((fig.layout as any)?.margin?.t ?? 90) + layout.margin.t;
+        layout.showlegend = !!hl.keepLegend;
+        layout.hovermode = "x";
+        data = data.map((t) => (t.hoverinfo === "skip" ? t : { ...t, hoverinfo: "none", hovertemplate: undefined }));
+      }
+      Plotly.react(el, data, layout, { displayModeBar: false, responsive: true });
+      if (hl) {
+        const base = layout.shapes || [];
+        el.removeAllListeners?.("plotly_hover");
+        el.removeAllListeners?.("plotly_unhover");
+        el.on("plotly_hover", (e: any) => {
+          const pt = e?.points?.[0];
+          if (!pt) return;
+          const i = pt.pointIndex ?? pt.pointNumber ?? 0;
+          hoverRef.current?.(i);
+          Plotly.relayout(el, { shapes: [...base, { type: "rect", xref: "x", yref: "paper", x0: i - 0.5, x1: i + 0.5, y0: 0, y1: 1,
+            fillcolor: "rgba(127,140,150,0.10)", line: { width: 0 }, layer: "below" }] });
+        });
+        el.on("plotly_unhover", () => { hoverRef.current?.(null); Plotly.relayout(el, { shapes: base }); });
+      }
     });
     // resize only a chart that is still on screen and drawn (switching screens mid-draw is fine)
     const ro = new ResizeObserver(() => loadPlotly().then((P) => {
@@ -32,6 +71,30 @@ export function Chart({ fig, height }: { fig: Figure; height?: number }) {
     };
   }, [fig, height]);
   return <div ref={ref} className="chart" />;
+}
+
+const shortQ = (label: string) => { const m = label.match(/^FY(\d{2})(\d{2}) (Q\d)$/); return m ? `${m[3]} '${m[2]}` : label; };
+
+/** Title on the left; on the right the values for the hovered quarter (the latest when nothing is hovered). */
+function ChartHead({ fig, idx }: { fig: Figure; idx: number | null }) {
+  const hl = headlineOf(fig)!;
+  const [title, sub] = splitTitle(fig);
+  const n = hl.x.length;
+  const i = idx == null || idx < 0 || idx >= n ? n - 1 : idx;
+  return (
+    <div className="chart-head">
+      <div className="ch-title"><b>{title}</b>{sub && <span>{sub}</span>}</div>
+      <div className="ch-vals" aria-live="polite">
+        <span className="ch-q">{shortQ(hl.x[i] ?? "")}{idx == null && <em> · latest</em>}</span>
+        {hl.items.map((it) => (
+          <span key={it.name} className="ch-item">
+            <small>{it.color && <i style={{ background: it.color }} />}{it.name}</small>
+            <b>{it.values[i] ?? "n/a"}</b>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------- sparkline for KPI cards
@@ -89,10 +152,13 @@ export function HowTo({ guideKey, guide, openGuide }: { guideKey: string; guide:
 }
 
 export function ChartCard({ fig, guideKey, guide, height, openGuide }: { fig?: Figure; guideKey: string; guide: Guide | null; height?: number; openGuide?: (k: string) => void }) {
+  const [idx, setIdx] = useState<number | null>(null);
   if (!fig) return null;
+  const hl = headlineOf(fig);
   return (
     <div className="card chart-card">
-      <Chart fig={fig} height={height} />
+      {hl && <ChartHead fig={fig} idx={idx} />}
+      <Chart fig={fig} height={height} onHover={hl ? setIdx : undefined} />
       <HowTo guideKey={guideKey} guide={guide} openGuide={openGuide} />
     </div>
   );

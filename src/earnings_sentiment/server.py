@@ -87,6 +87,7 @@ class SettingsIn(BaseModel):
     theme: str | None = None
     text_scale: float | None = None
     tour_done: bool | None = None
+    glass: str | None = None
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -114,6 +115,8 @@ def get_settings() -> dict:
             "sec_name": name, "sec_email": email,
             "theme": s.get("theme", "system"), "active_model": models.active_model(),
             "text_scale": s.get("text_scale", 1.0), "tour_done": bool(s.get("tour_done", False)),
+            "glass": s.get("glass", "frosted"), "last_backup": s.get("last_backup"), "version": __version__,
+            "active_model_name": models.display_name(models.active_model()) if models.active_model() else None,
             "data_dir": str(config.DATA_DIR)}
 
 
@@ -139,6 +142,8 @@ def put_settings(body: SettingsIn) -> dict:
         changes["text_scale"] = min(1.5, max(0.85, round(float(body.text_scale), 2)))
     if body.tour_done is not None:
         changes["tour_done"] = bool(body.tour_done)
+    if body.glass in ("off", "frosted", "liquid"):
+        changes["glass"] = body.glass
     models.save_settings(**changes)
     return get_settings()
 
@@ -444,11 +449,14 @@ def update_check(force: bool = False) -> dict:
 @app.post("/api/backup", dependencies=auth)
 def backup_save() -> dict:
     """Save a backup .zip into ~/Downloads and return its path."""
-    return {"path": str(support.save_backup())}
+    path = support.save_backup()
+    models.save_settings(last_backup=time.time())
+    return {"path": str(path)}
 
 
 @app.get("/api/backup.zip", dependencies=auth)
 def backup_download() -> Response:
+    models.save_settings(last_backup=time.time())
     return Response(support.make_backup(), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="EarningsPulse backup.zip"'})
 
@@ -620,6 +628,35 @@ def activate_model(model_id: str) -> dict:
 def delete_model(model_id: str) -> dict:
     models.remove(model_id)
     return list_models()
+
+
+class CustomModelIn(BaseModel):
+    source: str
+    value: str
+    name: str | None = None
+
+
+@app.post("/api/models/custom", dependencies=auth)
+def add_custom_model(body: CustomModelIn) -> dict:
+    """Add a model from Hugging Face ("hf"), a folder ("folder") or a .zip link ("url"); runs in the background."""
+    from . import custom_models
+
+    return custom_models.start(body.source, body.value, body.name)
+
+
+@app.get("/api/models/custom/{job_id}", dependencies=auth)
+def custom_model_status(job_id: str) -> dict:
+    from . import custom_models
+
+    return custom_models.status(job_id)
+
+
+@app.delete("/api/models/custom/{job_id}", dependencies=auth)
+def cancel_custom_model(job_id: str) -> dict:
+    from . import custom_models
+
+    custom_models.cancel(job_id)
+    return {"ok": True}
 
 
 @app.exception_handler(models.ModelError)

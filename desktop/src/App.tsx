@@ -41,6 +41,8 @@ export default function App() {
   const [sysTheme, setSysTheme] = useState(systemTheme());
   const theme = themePref === "system" ? sysTheme : themePref;
   const [textScale, setTextScaleState] = useState(1);
+  const [glass, setGlassState] = useState<Settings["glass"]>("frosted");
+  useEffect(() => { document.documentElement.dataset.glass = glass; }, [glass]);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [palette, setPalette] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -59,6 +61,7 @@ export default function App() {
     setSettings(s);
     setThemePref(s.theme);
     setTextScaleState(s.text_scale || 1);
+    setGlassState(s.glass || "frosted");
     applyTextScale(s.text_scale || 1);
     if (!s.sec_user_agent_valid) setPage("settings");
   }, []);
@@ -131,6 +134,10 @@ export default function App() {
     applyTextScale(scale);
     try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ text_scale: scale }) }); } catch { /* keep local choice */ }
   };
+  const setGlass = async (g: Settings["glass"]) => {
+    setGlassState(g);
+    try { setSettings(await api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ glass: g }) })); } catch { /* keep local choice */ }
+  };
   const closeTour = async () => {
     setTourStep(null);
     if (!settings?.sec_user_agent_valid) setPage("settings");
@@ -171,6 +178,17 @@ export default function App() {
   ];
   const paletteOpen = (c: Company) => openCompany(c);
   const tourNav = tourStep !== null ? TOUR[tourStep].nav : undefined;
+  const navButton = (n: (typeof NAV)[number]) => {
+    const i = NAV.findIndex((x) => x.id === n.id);
+    return (
+      <button key={n.id} className={`nav${page === n.id || (page === "compare" && n.id === "portfolio") ? " on" : ""}${tourNav === n.id ? " tour-hl" : ""}`}
+        onClick={() => setPage(n.id)} aria-current={page === n.id ? "page" : undefined} title={`${n.label} (${MOD}${i + 1})`}>
+        <Icon name={n.icon} /> {n.label}
+        {n.id === "portfolio" && unread > 0 && <span className="count" aria-label={`${unread} new alerts`}>{unread}</span>}
+        {n.id === "settings" && settings && !settings.sec_user_agent_valid && <span className="dot-alert" />}
+      </button>
+    );
+  };
 
   const changeTheme = async (t: Settings["theme"]) => {
     setThemePref(t);
@@ -196,20 +214,33 @@ export default function App() {
       <aside className="sidebar" data-tauri-drag-region>
         <div className="drag-region" data-tauri-drag-region />
         <div className="brand" data-tauri-drag-region><AppMark size={34} /><div data-tauri-drag-region><b data-tauri-drag-region>EarningsPulse</b><span data-tauri-drag-region>Sentiment &amp; health from every quarterly result</span></div></div>
-        <nav aria-label="Screens">
-          {NAV.map((n, i) => (
-            <button key={n.id} className={`nav${page === n.id || (page === "compare" && n.id === "portfolio") ? " on" : ""}${tourNav === n.id ? " tour-hl" : ""}`}
-              onClick={() => setPage(n.id)} aria-current={page === n.id ? "page" : undefined} title={`${n.label} (${MOD}${i + 1})`}>
-              <Icon name={n.icon} /> {n.label}
-              {n.id === "portfolio" && unread > 0 && <span className="count" aria-label={`${unread} new alerts`}>{unread}</span>}
-              {n.id === "settings" && settings && !settings.sec_user_agent_valid && <span className="dot-alert" />}
-            </button>
-          ))}
-        </nav>
-        <button className="nav search-nav" onClick={() => setPalette(true)} aria-label={`Search companies and commands (${MOD}K)`}>
-          <Icon name="search" /> Search <kbd>{MOD}K</kbd>
+        <button className="search-field" onClick={() => setPalette(true)} aria-label={`Search companies and commands (${MOD}K)`}>
+          <Icon name="search" size={16} /> <span>Search</span> <kbd>{MOD}K</kbd>
         </button>
+        <nav aria-label="Screens">
+          {NAV.filter((n) => n.id !== "settings").map((n) => navButton(n))}
+        </nav>
+        {(watch?.items?.length ?? 0) > 0 && (
+          <div className="watching" aria-label="Companies you follow">
+            <span className="side-label" data-tauri-drag-region>Watching</span>
+            {watch!.items.slice(0, 8).map((w) => {
+              const r = w.verdict?.startsWith("Improving") ? "up" : w.verdict?.startsWith("Deteriorating") ? "down" : w.verdict ? "flat" : "";
+              const fresh = alerts.some((a) => !a.read && a.ticker === w.ticker);
+              return (
+                <button key={w.ticker} className="watch-item" onClick={() => openCompany({ ticker: w.ticker, name: w.name })}
+                  title={`${w.name}${w.verdict ? ` · ${w.verdict}` : ""}${w.red_flags ? ` · ${w.red_flags} red flag${w.red_flags > 1 ? "s" : ""}` : ""}`}>
+                  <b>{w.ticker}</b>
+                  {fresh && <span className="dot-new" aria-label="new filing" />}
+                  {(w.red_flags ?? 0) > 0 && <Icon name="flag" size={12} />}
+                  <span className={`trend ${r}`} aria-label={w.verdict ?? "not analysed"}>{r === "up" ? "▲" : r === "down" ? "▼" : r === "flat" ? "●" : ""}</span>
+                </button>
+              );
+            })}
+            {watch!.items.length > 8 && <button className="watch-more" onClick={() => setPage("portfolio")}>+{watch!.items.length - 8} more in Portfolio</button>}
+          </div>
+        )}
         <div className="sidebar-fill" data-tauri-drag-region />
+        <nav aria-label="Settings" className="nav-bottom">{navButton(NAV.find((n) => n.id === "settings")!)}</nav>
         <div className="sidebar-foot">
           <button className="theme-toggle" onClick={() => changeTheme(theme === "dark" ? "light" : "dark")} title="Switch light / dark">
             <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light mode" : "Dark mode"}
@@ -231,7 +262,7 @@ export default function App() {
         {page === "guide" && <GuidePage guide={guide} target={guideTarget} clearTarget={clearGuideTarget} />}
         {page === "settings" && <SettingsPage settings={settings} onSaved={(s) => setSettings(s)} theme={themePref} setTheme={changeTheme}
           goModels={() => setPage("models")} textScale={textScale} setTextScale={setTextScale} startTour={() => setTourStep(0)}
-          update={update} checkUpdate={checkUpdate} reloadWatch={loadWatch} />}
+          update={update} checkUpdate={checkUpdate} reloadWatch={loadWatch} glass={glass} setGlass={setGlass} />}
       </main>
       {tourStep !== null && <Tour step={tourStep} setStep={(n) => { setTourStep(n); const nav = TOUR[n].nav; if (nav) setPage(nav as Page); }} onClose={closeTour} />}
       {palette && <CommandPalette commands={commands} secOk={!!settings?.sec_user_agent_valid} openCompany={paletteOpen} onClose={() => setPalette(false)} />}

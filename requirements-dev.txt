@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest>=8.0
 httpx>=0.27
+onnx>=1.15  # builds a tiny model for the bring-your-own-model tests

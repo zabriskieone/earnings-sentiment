@@ -12,9 +12,10 @@ CHART_GUIDES: dict[str, dict] = {
         "title": "Revenue & net income",
         "what": "How much the company sold each quarter (revenue) and how much of that it kept as profit after "
                 "every cost and tax (net income).",
-        "read": "Each tall capsule is one quarter's revenue; the faint track behind it just sets the scale. The "
-                "thin orange bar inside is net income. The darker capsule is the latest quarter.",
-        "good": "Capsules growing over time, and the orange bar staying a healthy share of the capsule. Compare a "
+        "read": "Each column is one quarter's revenue. Its darker top slice is net income, so the size of the slice "
+                "shows how much of each dollar the company kept. The latest quarter is drawn strongest; hover any "
+                "column to see its figures in the card header.",
+        "good": "Columns growing over time, and the darker slice staying a healthy share of the column. Compare a "
                 "quarter with the same quarter a year earlier: many companies (Apple included) sell far more in "
                 "the holiday quarter, so a drop right after it is normal.",
         "terms": ["Revenue", "Net income", "Fiscal quarter"],
@@ -23,7 +24,7 @@ CHART_GUIDES: dict[str, dict] = {
         "title": "Year-on-year growth",
         "what": "How much revenue and earnings per share changed compared with the same quarter one year earlier.",
         "read": "Each point is a percentage change. Above the 0% line means growth, below it means shrinkage. "
-                "The pill marks the latest quarter.",
+                "The dot marks the latest quarter; hover to see any quarter's figures in the card header.",
         "good": "Lines staying above zero. Sudden spikes are often one-off effects (a tax charge or gain a year "
                 "earlier), so check the filing before reading too much into them.",
         "terms": ["YoY", "Diluted EPS"],
@@ -41,7 +42,7 @@ CHART_GUIDES: dict[str, dict] = {
         "title": "Cash generation & buybacks",
         "what": "Cash actually coming in from the business, what is left after investment, and how much was spent "
                 "buying back the company's own shares.",
-        "read": "Three bars per quarter: operating cash flow (violet), free cash flow (orange) and buybacks (teal).",
+        "read": "Three bars per quarter: operating cash flow (teal), free cash flow (amber) and buybacks (blue).",
         "good": "Free cash flow consistently positive and close to net income. Buybacks larger than free cash "
                 "flow for long periods would need to be funded from savings or debt.",
         "terms": ["Operating cash flow", "Free cash flow", "Buybacks"],
@@ -50,7 +51,7 @@ CHART_GUIDES: dict[str, dict] = {
         "title": "Balance sheet",
         "what": "Whether the company holds more cash and investments than it owes (net cash), and how its debt "
                 "is changing.",
-        "read": "The teal area is net cash: above zero means cash exceeds debt. The dotted orange line is total debt.",
+        "read": "The blue area is net cash: above zero means cash exceeds debt. The dotted amber line is total debt.",
         "good": "Net cash steady or rising, debt steady or falling. Large cash-rich companies often carry debt "
                 "on purpose because borrowing is cheap, so look at the trend rather than the level.",
         "terms": ["Net cash", "Total debt"],
@@ -87,7 +88,7 @@ CHART_GUIDES: dict[str, dict] = {
     "risk_length": {
         "title": "Risk-factor section length",
         "what": "How many words the company spends describing what could go wrong.",
-        "read": "Orange bars are annual reports (10-K), which list every risk. Violet bars are quarterly reports "
+        "read": "Amber bars are annual reports (10-K), which list every risk. Teal bars are quarterly reports "
                 "(10-Q), which only list changes, so they are much shorter or nearly empty.",
         "good": "Compare like with like: annual with annual. A clearly longer section usually means new risks "
                 "were added.",
@@ -119,7 +120,7 @@ CHART_GUIDES: dict[str, dict] = {
     "pillars": {
         "title": "Health pillars",
         "what": "The five parts of the health score, each scored 0-100.",
-        "read": "Longer bars are stronger. The faint track shows the full 100.",
+        "read": "Longer bars are stronger; the number at the end of each bar is its score out of 100.",
         "good": "No single pillar far below the rest. A low liquidity score with strong cash generation (as with "
                 "Apple) usually reflects a deliberate choice to keep little idle cash, not a problem.",
         "terms": ["Growth", "Profitability", "Liquidity", "Leverage", "Current ratio", "Debt to equity"],

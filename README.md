@@ -27,14 +27,20 @@ every quarterly result a company files with the US SEC and shows:
   calendar quarter so different fiscal years compare fairly.
 * **Downloadable report** in HTML (interactive charts, works offline) or PDF,
   plus CSV/JSON data.
-* **Red flags** *(new in 0.6)*: three published screens in the Health tab, the Overview
+* **New look** *(new in 0.7)*: the Harbor palette (navy and teal) in light and dark, cleaner charts
+  whose values appear in each card's header as you hover, search and the companies you watch at
+  the top of the sidebar, Settings in sections, and a Frosted or Liquid glass finish.
+* **More models, and your own** *(new in 0.7)*: two more finance models (DeBERTa), plus
+  **Add your own**: a model from Hugging Face, a folder or a link is checked, timed and compared
+  with your current model before you use it.
+* **Red flags** *(0.6)*: three published screens in the Health tab, the Overview
   and the Portfolio table: earnings manipulation (Beneish M-Score), financial distress
   (Altman Z″, no share price needed) and earnings quality (accruals), each showing
   what drives it. Not applied to banks and insurers.
-* **Insider trades** *(new in 0.6)*: what directors and officers bought and sold in the
+* **Insider trades** *(0.6)*: what directors and officers bought and sold in the
   last 12 months (SEC Form 4). Open-market purchases come first; planned 10b5-1 sales
   are marked; grants and tax withholding are only counted.
-* **Early tone** *(new in 0.6)*: when a Portfolio company releases results, its press
+* **Early tone** *(0.6)*: when a Portfolio company releases results, its press
   release is scored straight away and the alert says whether tone rose or fell vs the
   previous release, days or weeks before the 10-Q arrives.
 * **Ready to share** *(0.5)*: a short tour on first launch, a notice when a new
@@ -80,6 +86,14 @@ with a Developer ID and notarised by Apple, so it opens with a double-click like
 | [FinBERT](https://huggingface.co/ProsusAI/finbert) | 406 MB | A reliable default for MD&A and press releases |
 | [FinBERT-tone](https://huggingface.co/yiyanghkust/finbert-tone) | 408 MB | The formal language of 10-Q and 10-K reports |
 | [DistilRoBERTa Fast](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) | 306 MB | Quick scans and Intel Macs (about 2x faster) |
+| [DeBERTa-v3 Finance](https://huggingface.co/mrm8488/deberta-v3-ft-financial-news-sentiment-analysis) | 419 MB | A second opinion from a modern architecture |
+| [DeBERTa Finance (4 datasets)](https://huggingface.co/RashidNLP/Finance-Sentiment-Classification) | 645 MB | Mixed sources: news, social posts, auditor text |
+
+**Add your own model** (Models → Add your own): give a Hugging Face model name, a folder with `model.onnx`,
+`tokenizer.json` and `config.json`, or a link to a `.zip` of them. EarningsPulse checks that the labels are
+positive / negative / neutral, runs it, measures its speed and shows how often it agrees with your current
+model on sample sentences before you use it. Hugging Face models that only publish PyTorch weights need
+converting first (`optimum-cli export onnx --model owner/model out/`); the app explains this.
 
 The models are converted to ONNX by [`tools/export_models.py`](tools/export_models.py) and checked to give exactly the same
 results as the originals; they run on your Mac's CPU with no data sent anywhere.
@@ -291,6 +305,7 @@ src/earnings_sentiment/
   compare.py                   side-by-side comparison by calendar quarter
   support.py                   update check, backup/restore, diagnostics
   redflags.py                  Beneish M-Score, Altman Z″, accruals
+  custom_models.py             add your own model: fetch, check, time, compare
   insiders.py                  insider trades from SEC Form 4
   charts.py                    Plotly charts
   explain.py                   "how to read" guides and glossary

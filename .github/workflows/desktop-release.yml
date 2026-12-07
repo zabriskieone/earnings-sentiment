@@ -140,14 +140,26 @@ jobs:
           [ "$bad" = 0 ]
           codesign --verify --deep --strict --verbose=2 "$APPB"
           "$APPB/Contents/Resources/engine/earningspulse-engine" --selftest
-          # .dmg with the app and a shortcut to Applications to drag it onto
+          # .dmg: branded window, the app on the left, an arrow, Applications on the right
           rm -rf "$B/dmg" "$RUNNER_TEMP/dmgroot"; mkdir -p "$B/dmg" "$RUNNER_TEMP/dmgroot"
           ditto "$APPB" "$RUNNER_TEMP/dmgroot/EarningsPulse.app"
-          ln -s /Applications "$RUNNER_TEMP/dmgroot/Applications"
+          tiffutil -cathidpicheck packaging/dmg/background.png packaging/dmg/background@2x.png -out "$RUNNER_TEMP/dmg-bg.tiff"
+          brew install create-dmg >/dev/null 2>&1 || true
+          ok=0
           for i in 1 2 3; do
-            hdiutil create -volname EarningsPulse -srcfolder "$RUNNER_TEMP/dmgroot" -ov -format UDZO "$B/dmg/EarningsPulse.dmg" && break
-            echo "hdiutil failed, retrying"; sleep 5
+            rm -f "$B/dmg/EarningsPulse.dmg"
+            if create-dmg --volname "EarningsPulse" --background "$RUNNER_TEMP/dmg-bg.tiff" \
+                 --window-pos 200 140 --window-size 660 420 --icon-size 112 --text-size 13 \
+                 --icon "EarningsPulse.app" 170 200 --hide-extension "EarningsPulse.app" \
+                 --app-drop-link 490 200 --no-internet-enable \
+                 "$B/dmg/EarningsPulse.dmg" "$RUNNER_TEMP/dmgroot"; then ok=1; break; fi
+            echo "create-dmg failed (attempt $i), retrying"; sleep 5
           done
+          if [ "$ok" != 1 ]; then
+            echo "::warning::create-dmg failed; building a plain .dmg without the window layout"
+            ln -s /Applications "$RUNNER_TEMP/dmgroot/Applications"
+            hdiutil create -volname EarningsPulse -srcfolder "$RUNNER_TEMP/dmgroot" -ov -format UDZO "$B/dmg/EarningsPulse.dmg"
+          fi
           [ -f "$B/dmg/EarningsPulse.dmg" ]
       - name: Notarise with Apple
         if: env.SIGN == 'true'

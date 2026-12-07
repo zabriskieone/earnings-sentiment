@@ -51,6 +51,19 @@ BUILTIN_CATALOG = [
      "description": "Distilled RoBERTa (82M parameters) fine-tuned on Financial PhraseBank news sentences. Apache-2.0.",
      "paper": "https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis",
      "license": "Apache-2.0", "size_bytes": 305_600_000, "sentences_per_sec_ref": 200},
+    {"id": "deberta-fin-news", "name": "DeBERTa-v3 Finance",
+     "repo": "mrm8488/deberta-v3-ft-financial-news-sentiment-analysis", "recommended": False,
+     "tagline": "Newer architecture, small and quick", "best_for": "A second opinion from a modern architecture",
+     "description": "DeBERTa-v3-small (microsoft/deberta-v3-small) fine-tuned on Financial PhraseBank news sentences. MIT.",
+     "paper": "https://huggingface.co/mrm8488/deberta-v3-ft-financial-news-sentiment-analysis",
+     "license": "MIT", "size_bytes": 419_470_391, "sentences_per_sec_ref": 79},
+    {"id": "deberta-finance", "name": "DeBERTa Finance (4 datasets)",
+     "repo": "RashidNLP/Finance-Sentiment-Classification", "recommended": False,
+     "tagline": "Broader vocabulary: news, social posts, auditor text", "best_for": "Mixed sources, where wording varies most",
+     "description": "DeBERTa fine-tuned on four finance datasets: Financial PhraseBank, a Kaggle financial sentiment set, "
+                    "Twitter financial news and FinanceInc auditor sentiment. MIT.",
+     "paper": "https://huggingface.co/RashidNLP/Finance-Sentiment-Classification",
+     "license": "MIT", "size_bytes": 644_767_389, "sentences_per_sec_ref": 41},
 ]
 
 
@@ -87,6 +100,16 @@ def models_dir() -> Path:
     return d
 
 
+_ID_RE = __import__("re").compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def model_dir(model_id: str) -> Path:
+    """A model's folder; refuses ids that could point outside the models folder."""
+    if not isinstance(model_id, str) or not _ID_RE.match(model_id):
+        raise ModelError(f"Invalid model id '{model_id}'")
+    return models_dir() / model_id
+
+
 def _manifest_cache() -> Path:
     return models_dir() / "models.json"
 
@@ -111,6 +134,15 @@ def catalog() -> list[dict]:
             entries.setdefault(m["id"], {}).update(m)
     except (requests.RequestException, ValueError, KeyError):
         pass  # offline: built-in info is enough to list models
+    from .custom_models import installed as custom_installed
+
+    for c in custom_installed():  # models the user added themselves
+        entries[c["id"]] = {"id": c["id"], "name": c.get("name", c["id"]), "custom": True,
+                            "tagline": {"hf": "Added from Hugging Face", "folder": "Added from a folder",
+                                        "url": "Added from a link"}.get(c.get("source"), "Added by you"),
+                            "best_for": c.get("value", ""), "description": "", "license": "See its source",
+                            "sentences_per_sec": c.get("sentences_per_sec"), "agreement": c.get("agreement"),
+                            "reference": c.get("reference"), "size_bytes": None}
     return list(entries.values())
 
 
@@ -122,12 +154,17 @@ def model_info(model_id: str) -> dict:
 
 
 def is_installed(model_id: str) -> bool:
-    d = models_dir() / model_id
+    try:
+        d = model_dir(model_id)
+    except ModelError:
+        return False
     return all((d / f).exists() for f in ("model.onnx", "tokenizer.json", "config.json", "installed.json"))
 
 
 def installed_models() -> list[str]:
-    return [m["id"] for m in BUILTIN_CATALOG if is_installed(m["id"])]
+    ids = [m["id"] for m in BUILTIN_CATALOG if is_installed(m["id"])]
+    ids += sorted(d.name for d in models_dir().glob("custom-*") if d.is_dir() and is_installed(d.name))
+    return ids
 
 
 def active_model() -> str | None:
@@ -151,7 +188,13 @@ def set_active(model_id: str | None) -> None:
 def display_name(model_id: str | None) -> str:
     if not model_id:
         return "Loughran-McDonald dictionary"
-    return next((m["name"] for m in BUILTIN_CATALOG if m["id"] == model_id), model_id)
+    name = next((m["name"] for m in BUILTIN_CATALOG if m["id"] == model_id), None)
+    if name:
+        return name
+    try:
+        return json.loads((models_dir() / model_id / "meta.json").read_text())["name"]
+    except (OSError, ValueError, KeyError):
+        return model_id
 
 
 # --------------------------------------------------------------------------- downloads
@@ -258,12 +301,16 @@ def cancel_download(model_id: str) -> None:
 
 
 def remove(model_id: str) -> None:
+    d = model_dir(model_id)
     load_model.cache_clear()
-    shutil.rmtree(models_dir() / model_id, ignore_errors=True)
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def disk_usage(model_id: str) -> int:
-    d = models_dir() / model_id
+    try:
+        d = model_dir(model_id)
+    except ModelError:
+        return 0
     return sum(f.stat().st_size for f in d.glob("*") if f.is_file()) if d.exists() else 0
 
 
@@ -280,7 +327,7 @@ class OnnxSentimentModel:
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
-        d = models_dir() / model_id
+        d = model_dir(model_id)
         if not is_installed(model_id):
             raise ModelError(f"Model '{model_id}' is not downloaded")
         self.id = model_id

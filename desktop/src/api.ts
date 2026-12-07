@@ -146,6 +146,10 @@ export type Settings = {
   data_dir: string;
   text_scale: number;
   tour_done: boolean;
+  glass: "off" | "frosted" | "liquid";
+  active_model_name: string | null;
+  version: string;
+  last_backup: number | null;
 };
 
 export type UpdateInfo = {
@@ -178,9 +182,18 @@ export type ModelInfo = {
   size_bytes: number;
   sentences_per_sec_ref: number;
   installed: boolean;
+  custom?: boolean;
+  sentences_per_sec?: number | null;
+  agreement?: number | null;
+  reference?: string | null;
   active: boolean;
   disk_bytes: number;
   download: DownloadStatus | null;
+};
+
+export type CustomJob = {
+  id: string; status: "running" | "done" | "error"; stage: string; done: number; total: number; error: string; model_id: string | null;
+  result: { name: string; sentences_per_sec: number; agreement: number | null; reference: string | null; samples: number } | null;
 };
 
 export type ModelsResponse = { models: ModelInfo[]; active: string | null; active_name: string };
