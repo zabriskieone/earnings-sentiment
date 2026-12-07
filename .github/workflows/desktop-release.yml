@@ -83,7 +83,7 @@ jobs:
             file -b "$f" | grep -q 'Mach-O' || continue
             n=$((n+1))
             info="$(codesign -dvv "$f" 2>&1 || true)"
-            if ! printf '%s' "$info" | grep -q "Authority=Developer ID Application" || ! printf '%s' "$info" | grep -q "runtime"; then
+            if ! codesign --verify --strict "$f" 2>/dev/null || ! printf '%s' "$info" | grep -q "Authority=Developer ID Application" || ! printf '%s' "$info" | grep -q "runtime"; then
               codesign --force --timestamp --options runtime --sign "$SIGN_ID" "$f"; fixed=$((fixed+1))
             fi
           done < <(find engine-dist/earningspulse-engine -type f -print0)
@@ -115,7 +115,40 @@ jobs:
         working-directory: desktop
         run: |
           npm ci
-          npx tauri build --bundles app,dmg
+          npx tauri build --bundles app
+      - name: Put the engine in the app and make the .dmg
+        run: |
+          # Tauri copies resource folders file by file and turns symlinks into plain copies, which breaks
+          # the signature of the engine's Python.framework. Replace its copy with one made by ditto, which
+          # keeps links and signatures intact, then re-seal the app.
+          B=desktop/src-tauri/target/release/bundle
+          APPB="$B/macos/EarningsPulse.app"
+          rm -rf "$APPB/Contents/Resources/engine"
+          ditto engine-dist/earningspulse-engine "$APPB/Contents/Resources/engine"
+          if [ "$SIGN" = true ]; then
+            codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APPB"
+          else
+            codesign --force --sign - "$APPB"
+          fi
+          bad=0; n=0
+          while IFS= read -r -d '' f; do
+            file -b "$f" | grep -q 'Mach-O' || continue
+            n=$((n+1))
+            codesign --verify --strict "$f" 2>/dev/null || { echo "::error::Invalid signature inside the app: ${f#$APPB/}"; codesign --verify --strict --verbose=4 "$f" || true; bad=$((bad+1)); }
+          done < <(find "$APPB/Contents" -type f -print0)
+          echo "$n native files in the app, $bad with problems"
+          [ "$bad" = 0 ]
+          codesign --verify --deep --strict --verbose=2 "$APPB"
+          "$APPB/Contents/Resources/engine/earningspulse-engine" --selftest
+          # .dmg with the app and a shortcut to Applications to drag it onto
+          rm -rf "$B/dmg" "$RUNNER_TEMP/dmgroot"; mkdir -p "$B/dmg" "$RUNNER_TEMP/dmgroot"
+          ditto "$APPB" "$RUNNER_TEMP/dmgroot/EarningsPulse.app"
+          ln -s /Applications "$RUNNER_TEMP/dmgroot/Applications"
+          for i in 1 2 3; do
+            hdiutil create -volname EarningsPulse -srcfolder "$RUNNER_TEMP/dmgroot" -ov -format UDZO "$B/dmg/EarningsPulse.dmg" && break
+            echo "hdiutil failed, retrying"; sleep 5
+          done
+          [ -f "$B/dmg/EarningsPulse.dmg" ]
       - name: Notarise with Apple
         if: env.SIGN == 'true'
         env:
@@ -125,7 +158,6 @@ jobs:
           B=desktop/src-tauri/target/release/bundle
           APPB="$B/macos/EarningsPulse.app"
           DMG="$(ls $B/dmg/*.dmg | head -1)"
-          codesign --verify --deep --strict --verbose=2 "$APPB"
           codesign -d --entitlements - "$APPB/Contents/Resources/engine/earningspulse-engine"
           codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
           xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$TEAM_ID" \
