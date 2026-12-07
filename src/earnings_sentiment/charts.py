@@ -93,6 +93,8 @@ def _layout(fig: go.Figure, title: str, mode: str, subtitle: str = "", y_format:
     fig.update_xaxes(showspikes=True, spikemode="across", spikesnap="cursor", spikethickness=1, spikedash="solid",
                      spikecolor=_rgba(p["series"][0], 0.35))
     fig.update_yaxes(showspikes=False)
+    # Plotly's default theme outlines bars in pale blue-white; the bars are borderless
+    fig.update_traces(marker_line_width=0, selector=dict(type="bar"))
     if any(t.type == "bar" for t in fig.data):
         fig.update_xaxes(showspikes=False)
     fig.update_xaxes(showgrid=False, showline=False, zeroline=False, type="category", ticks="",

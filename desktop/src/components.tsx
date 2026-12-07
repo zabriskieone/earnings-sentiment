@@ -9,6 +9,54 @@ const loadPlotly = () => (plotlyPromise ??= import("plotly.js-dist-min").then((m
 
 export type Headline = { x: string[]; keepLegend?: boolean; items: { name: string; color: string | null; values: string[] }[] };
 
+/**
+ * Bars spring up from zero the first time a chart scrolls into view, and again when a bar is clicked.
+ * The axis range is fixed first so the bars grow into their final scale. Skipped with Reduce motion.
+ */
+function springBars(Plotly: any, el: any): (() => void) | null {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+  const bars = (el._fullData || []).filter((t: any) => t.type === "bar" && t.visible === true);
+  if (!bars.length || !el._fullLayout) return null;
+  const horiz = bars[0].orientation === "h";
+  const key = horiz ? "x" : "y", ax = horiz ? "xaxis" : "yaxis";
+  const idx = bars.map((t: any) => t.index);
+  const real = bars.map((t: any) => Array.from(t[key] || [], (v: any) => (v == null || Number.isNaN(+v) ? null : +v)));
+  const zeros = real.map((a: any[]) => a.map((v) => (v == null ? null : 0)));
+  const range = (el._fullLayout[ax]?.range || []).slice();
+  let running = false;
+  const toZero = async () => {
+    // pass the height along: a relayout with autosize on would otherwise re-measure and shrink the chart
+    await Plotly.relayout(el, { [`${ax}.range`]: range, [`${ax}.autorange`]: false, height: el._fullLayout.height });
+    await Plotly.restyle(el, { [key]: zeros }, idx);
+  };
+  // spring curve: rises past the final height by a few percent, then settles (easeOutBack)
+  const ease = (t: number) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const grow = async () => {
+    if (running || !el.isConnected) return;
+    running = true;
+    const t0 = performance.now(), dur = 700;
+    await new Promise<void>((done) => {
+      const frame = () => {
+        if (!el.isConnected) return done();
+        const t = Math.min(1, (performance.now() - t0) / dur), k = ease(t);
+        Promise.resolve(Plotly.restyle(el, { [key]: real.map((a: any[]) => a.map((v) => (v == null ? null : v * k))) }, idx))
+          .catch(() => {}).then(() => (t < 1 ? requestAnimationFrame(frame) : done()));
+      };
+      requestAnimationFrame(frame);
+    });
+    running = false;
+  };
+  const replay = async () => { if (!running) { await toZero(); grow(); } };
+  toZero().then(() => {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); grow(); }
+    }, { threshold: 0.3 });
+    io.observe(el);
+    el.__springObserver = io;
+  });
+  return replay;
+}
+
 const headlineOf = (fig?: Figure): Headline | null => ((fig?.layout as any)?.meta?.headline as Headline) ?? null;
 
 /** "<b>Title</b><br><span>subtitle</span>" -> ["Title", "subtitle"] */
@@ -25,6 +73,7 @@ export function Chart({ fig, height, onHover, hidden = [] }: { fig: Figure; heig
   hoverRef.current = onHover;
   // the y-axis range of the full chart, kept while series are hidden so the rest isn't stretched or squashed
   const frozen = useRef<{ fig: Figure | null; range: number[] | null }>({ fig: null, range: null });
+  const sprung = useRef<Figure | null>(null);
   const hiddenKey = hidden.join("|");
   useEffect(() => {
     let alive = true;
@@ -51,6 +100,11 @@ export function Chart({ fig, height, onHover, hidden = [] }: { fig: Figure; heig
         const r = el._fullLayout?.yaxis?.range;
         frozen.current = { fig, range: Array.isArray(r) ? [...r] : null };
       }
+      if (sprung.current !== fig) {
+        sprung.current = fig;
+        const replay = springBars(Plotly, el);
+        if (replay) { el.removeAllListeners?.("plotly_click"); el.on("plotly_click", replay); }
+      }
       if (hl) {
         const base = layout.shapes || [];
         el.removeAllListeners?.("plotly_hover");
@@ -76,6 +130,7 @@ export function Chart({ fig, height, onHover, hidden = [] }: { fig: Figure; heig
     return () => {
       alive = false;
       ro.disconnect();
+      el?.__springObserver?.disconnect?.();
       loadPlotly().then((P) => el && P.purge(el));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,14 +171,17 @@ function ChartHead({ fig, idx, hidden, toggle }: { fig: Figure; idx: number | nu
 // ---------------------------------------------------------------- sparkline for KPI cards
 export function Sparkline({ values }: { values: number[] }) {
   if (!values || values.length < 2) return null;
-  const w = 160, h = 40, pad = 3;
+  // vertical room above and below the line so the end dot is never clipped by the card edge
+  const w = 160, h = 40, pad = 3, padY = 7;
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;
-  const pts = values.map((v, i) => [pad + (i * (w - 2 * pad)) / (values.length - 1), h - pad - ((v - min) / span) * (h - 2 * pad)]);
+  const pts = values.map((v, i) => [pad + (i * (w - 2 * pad)) / (values.length - 1), h - padY - ((v - min) / span) * (h - 2 * padY)]);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
   const area = `${line} L${pts[pts.length - 1][0]} ${h} L${pts[0][0]} ${h} Z`;
   const last = pts[pts.length - 1];
+  // the line stretches with the card, so the end dot is drawn on top as its own element and stays round
   return (
+    <div className="spark-wrap" aria-hidden>
     <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
       <defs>
         <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
@@ -133,8 +191,9 @@ export function Sparkline({ values }: { values: number[] }) {
       </defs>
       <path d={area} fill="url(#sg)" />
       <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      <circle cx={last[0]} cy={last[1]} r="3" fill="var(--accent)" />
     </svg>
+    <span className="spark-dot" style={{ left: `calc(${(last[0] / w) * 100}% - 3px)`, top: `${(last[1] / h) * 100}%` }} />
+    </div>
   );
 }
 
