@@ -219,6 +219,14 @@ Tick two or three rows to **Compare** them, lined up by calendar quarter:
 
 ![Compare charts](docs/images/app-compare-charts.png)
 
+A short **tour** introduces each screen on first launch (replay it any time from Settings):
+
+![First-run tour](docs/images/app-tour.png)
+
+Press **⌘K** from anywhere to open a company or jump to a screen or setting:
+
+![Command palette](docs/images/app-palette.png)
+
 **Data sources (all free and official)**
 
 * SEC EDGAR APIs — <https://www.sec.gov/search-filings/edgar-application-programming-interfaces>
