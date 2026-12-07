@@ -106,6 +106,35 @@ export async function revealFile(path: string) {
   }
 }
 
+/** Native "open file" picker for a backup .zip (desktop app). Returns a path, or null if cancelled. */
+export async function pickBackupFile(): Promise<string | null> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const r = await open({ multiple: false, title: "Choose an EarningsPulse backup", filters: [{ name: "EarningsPulse backup", extensions: ["zip"] }] });
+  return typeof r === "string" ? r : null;
+}
+
+/** Text size: page zoom of the whole window, so charts and clicks stay aligned. */
+export const TEXT_SCALES = [1, 1.15, 1.3, 1.5];
+export async function applyTextScale(scale: number) {
+  if (isTauri()) {
+    try {
+      const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+      await getCurrentWebview().setZoom(scale);
+      return;
+    } catch { /* fall through to CSS zoom */ }
+  }
+  (document.documentElement.style as any).zoom = String(scale);
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------- types
 export type Settings = {
   sec_user_agent: string;
@@ -115,6 +144,13 @@ export type Settings = {
   theme: "light" | "dark" | "system";
   active_model: string | null;
   data_dir: string;
+  text_scale: number;
+  tour_done: boolean;
+};
+
+export type UpdateInfo = {
+  current: string; latest?: string; newer?: boolean; url?: string; download_url?: string;
+  published?: string; notes?: string; error?: string;
 };
 
 export type Company = { ticker: string; name: string; cik: string };

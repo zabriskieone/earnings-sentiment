@@ -27,6 +27,12 @@ every quarterly result a company files with the US SEC and shows:
   calendar quarter so different fiscal years compare fairly.
 * **Downloadable report** in HTML (interactive charts, works offline) or PDF,
   plus CSV/JSON data.
+* **Ready to share** *(new in 0.5)*: a short tour on first launch, a notice when a new
+  version is out, one-click **backup and restore** of your portfolio and settings, and
+  **Copy diagnostics** (with your name and e-mail removed) for when something needs fixing.
+* **Keyboard and accessibility** *(new in 0.5)*: press **⌘K** to jump to any company or
+  screen, **⌘1–5** to switch screens, **⌘+ / ⌘−** or Settings → Text size for larger text,
+  visible keyboard focus, and labels for VoiceOver.
 
 Search **any company that files 10-Q/10-K reports with the SEC**, then press
 *Analyse*. Every figure links back to the filing it came from.
@@ -252,6 +258,7 @@ src/earnings_sentiment/
   textdiff.py / changes.py     sentence-level comparison of two filings (Changes tab)
   watchlist.py                 followed companies, new-filing checks and alerts
   compare.py                   side-by-side comparison by calendar quarter
+  support.py                   update check, backup/restore, diagnostics
   charts.py                    Plotly charts
   explain.py                   "how to read" guides and glossary
   logos.py                     company logos with monogram fallback

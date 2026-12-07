@@ -18,7 +18,12 @@ export function Chart({ fig, height }: { fig: Figure; height?: number }) {
       delete (layout as any).width;
       Plotly.react(el, fig.data, layout, { displayModeBar: false, responsive: true });
     });
-    const ro = new ResizeObserver(() => loadPlotly().then((P) => el && P.Plots.resize(el)));
+    // resize only a chart that is still on screen and drawn (switching screens mid-draw is fine)
+    const ro = new ResizeObserver(() => loadPlotly().then((P) => {
+      if (alive && el && el.isConnected && el.offsetParent !== null && (el as any)._fullLayout) {
+        Promise.resolve(P.Plots.resize(el)).catch(() => {});
+      }
+    }));
     if (el) ro.observe(el);
     return () => {
       alive = false;

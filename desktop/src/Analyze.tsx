@@ -423,7 +423,7 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
           <div className="card">
             <div className="card-head">
               <h3>Evidence: the sentences driving the scores</h3>
-              <select value={evQ} onChange={(e) => setEvQ(e.target.value)}>
+              <select value={evQ} onChange={(e) => setEvQ(e.target.value)} aria-label="Quarter">
                 {r.evidence.map((e) => <option key={e.quarter}>{e.quarter}</option>)}
               </select>
             </div>

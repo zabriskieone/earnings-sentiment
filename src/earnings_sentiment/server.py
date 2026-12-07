@@ -27,12 +27,12 @@ from collections import OrderedDict
 from typing import Any
 
 import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, changes, charts, compare, config, explain, logos, models, watchlist
+from . import __version__, changes, charts, compare, config, explain, logos, models, support, watchlist
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError
 from .health import METRIC_LABELS
@@ -85,6 +85,8 @@ class SettingsIn(BaseModel):
     sec_name: str | None = None
     sec_email: str | None = None
     theme: str | None = None
+    text_scale: float | None = None
+    tour_done: bool | None = None
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -111,6 +113,7 @@ def get_settings() -> dict:
     return {"sec_user_agent": ua, "sec_user_agent_valid": config.valid_user_agent(ua),
             "sec_name": name, "sec_email": email,
             "theme": s.get("theme", "system"), "active_model": models.active_model(),
+            "text_scale": s.get("text_scale", 1.0), "tour_done": bool(s.get("tour_done", False)),
             "data_dir": str(config.DATA_DIR)}
 
 
@@ -132,6 +135,10 @@ def put_settings(body: SettingsIn) -> dict:
         changes["sec_user_agent"] = ua
     if body.theme in ("light", "dark", "system"):
         changes["theme"] = body.theme
+    if body.text_scale is not None:
+        changes["text_scale"] = min(1.5, max(0.85, round(float(body.text_scale), 2)))
+    if body.tour_done is not None:
+        changes["tour_done"] = bool(body.tour_done)
     models.save_settings(**changes)
     return get_settings()
 
@@ -418,8 +425,77 @@ def clear_history() -> dict:
     return {"ok": True}
 
 
+# --------------------------------------------------------------------------- updates, backup, diagnostics
+@app.get("/api/update", dependencies=auth)
+def update_check(force: bool = False) -> dict:
+    return support.check_update(force=force)
+
+
+@app.post("/api/backup", dependencies=auth)
+def backup_save() -> dict:
+    """Save a backup .zip into ~/Downloads and return its path."""
+    return {"path": str(support.save_backup())}
+
+
+@app.get("/api/backup.zip", dependencies=auth)
+def backup_download() -> Response:
+    return Response(support.make_backup(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="EarningsPulse backup.zip"'})
+
+
+class RestoreIn(BaseModel):
+    path: str
+
+
+@app.post("/api/backup/restore", dependencies=auth)
+async def backup_restore(request: Request) -> dict:
+    """Restore from a backup: JSON {"path": ...} (desktop file picker) or the raw .zip as the body."""
+    from pathlib import Path
+
+    if request.headers.get("content-type", "").startswith("application/json"):
+        p = Path(RestoreIn(**(await request.json())).path).expanduser()
+        if p.suffix.lower() != ".zip" or not p.is_file():
+            raise HTTPException(400, "Choose an EarningsPulse backup (.zip file).")
+        if p.stat().st_size > support.BACKUP_MAX_BYTES:
+            raise HTTPException(400, "That file is too large to be an EarningsPulse backup.")
+        data = p.read_bytes()
+    else:
+        data = await request.body()
+    try:
+        result = support.restore_backup(data)
+    except support.BackupError as exc:
+        raise HTTPException(400, str(exc))
+    checker.wake.set()  # look for new filings for the restored portfolio
+    return result
+
+
+@app.get("/api/diagnostics", dependencies=auth)
+def diagnostics() -> dict:
+    s = models.load_settings()
+    name, email = split_identity(sec_user_agent())
+    upd = support._update_cache.get("data") or {}
+    extra = {
+        "SEC identity set": config.valid_user_agent(sec_user_agent()),
+        "Active tone model": models.display_name(models.active_model()),
+        "Installed models": ", ".join(models.installed_models()) or "none",
+        "Data folder": str(config.DATA_DIR),
+        "Storage": ", ".join(f"{k} {v / 1e6:.1f} MB" for k, v in storage()["sizes"].items()),
+        "Portfolio companies": len(watchlist.load()),
+        "Alerts": len(watchlist.alerts()),
+        "Recent analyses": len(load_history()),
+        "Analyses this session": f"{sum(1 for j in _jobs.values() if j.status == 'done')} done, "
+                                 f"{sum(1 for j in _jobs.values() if j.status == 'error')} failed",
+        "Last analysis error": next((j.error for j in reversed(list(_jobs.values())) if j.status == "error"), "none"),
+        "Filing check": f"last {time.strftime('%Y-%m-%d %H:%M', time.localtime(checker.last_run))}" if checker.last_run else "not run yet",
+        "Filing check error": checker.last_error or "none",
+        "Latest release": upd.get("latest", "not checked"),
+        "Theme / text size": f"{s.get('theme', 'system')} / {s.get('text_scale', 1.0)}",
+    }
+    return {"text": support.diagnostics(extra, [name, email, *name.split()])}
+
+
 # --------------------------------------------------------------------------- storage
-MOVABLE = ("cache", "models", "summaries", "settings.json", "history.json", "watchlist.json", "alerts.json")
+MOVABLE = ("cache", "models", "summaries", "backups", "settings.json", "history.json", "watchlist.json", "alerts.json")
 
 
 def _size(path) -> int:

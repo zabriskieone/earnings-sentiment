@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, getEngine, isTauri, openExternal, pickFolder, revealFile, useDataDir, type Guide, type Settings, type Storage } from "./api";
+import { api, copyText, getEngine, isTauri, openExternal, pickBackupFile, pickFolder, revealFile, TEXT_SCALES, useDataDir, type Guide, type Settings, type Storage, type UpdateInfo } from "./api";
+import { SHORTCUTS } from "./Extras";
 import { Icon, fmtBytes } from "./components";
 
 // ================================================================ Guide
@@ -83,7 +84,7 @@ export function GuidePage({ guide, target, clearTarget }: { guide: Guide | null;
       </div>
       <div className="guide-layout">
         <nav className="toc card" aria-label="Guide contents">
-          <div className="search small"><Icon name="search" size={15} /><input placeholder="Search the guide" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="search small"><Icon name="search" size={15} /><input placeholder="Search the guide" aria-label="Search the guide" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           {q && <p className="muted small">{chartCount} charts · {terms.length} terms</p>}
           {!q && <button className={active === "start" ? "on" : ""} onClick={() => go("start")}><Icon name="book" size={15} /> Start here</button>}
           {!q && <button className={active === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><Icon name="analyze" size={15} /> Reading the dashboard</button>}
@@ -199,10 +200,76 @@ export function GuidePage({ guide, target, clearTarget }: { guide: Guide | null;
 // ================================================================ Settings
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export function SettingsPage({ settings, onSaved, theme, setTheme, goModels }: {
+export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, textScale, setTextScale, startTour, update, checkUpdate, reloadWatch }: {
   settings: Settings | null; onSaved: (s: Settings) => void; theme: Settings["theme"];
   setTheme: (t: Settings["theme"]) => void; goModels: () => void;
+  textScale: number; setTextScale: (v: number) => void; startTour: () => void;
+  update: UpdateInfo | null; checkUpdate: (force?: boolean) => Promise<UpdateInfo>; reloadWatch: () => Promise<void>;
 }) {
+  const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string; path?: string } | null>(null);
+  const [diag, setDiag] = useState("");
+  const [diagMsg, setDiagMsg] = useState("");
+  const [checking, setChecking] = useState(false);
+  const restoreInput = useRef<HTMLInputElement>(null);
+
+  async function backupNow() {
+    setBackupMsg(null);
+    try {
+      if (isTauri()) {
+        const { path } = await api<{ path: string }>("/api/backup", { method: "POST" });
+        setBackupMsg({ ok: true, text: "Backup saved to your Downloads folder.", path });
+      } else {
+        const e = await getEngine();
+        const r = await fetch(e.url + "/api/backup.zip", { headers: { "X-EP-Token": e.token } });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await r.blob());
+        a.download = "EarningsPulse backup.zip";
+        a.click();
+        setBackupMsg({ ok: true, text: "Backup downloaded." });
+      }
+    } catch (e: any) { setBackupMsg({ ok: false, text: e.message }); }
+  }
+
+  async function finishRestore(r: { restored: string[]; backup_created?: string }) {
+    const s = await api<Settings>("/api/settings");
+    onSaved(s); setTheme(s.theme); setTextScale(s.text_scale || 1);
+    await reloadWatch().catch(() => {});
+    setBackupMsg({ ok: true, text: `Restored ${r.restored.length} item${r.restored.length === 1 ? "" : "s"} from the backup made ${r.backup_created?.replace("T", " at ") ?? ""}. Your previous data was saved in the backups folder first.` });
+  }
+
+  async function restore() {
+    setBackupMsg(null);
+    if (!isTauri()) { restoreInput.current?.click(); return; }
+    const path = await pickBackupFile();
+    if (!path) return;
+    if (!window.confirm("Replace your portfolio, alerts and recent analyses with the ones in this backup?\n\nYour current data is saved first, so this can be undone.")) return;
+    try { await finishRestore(await api("/api/backup/restore", { method: "POST", body: JSON.stringify({ path }) })); }
+    catch (e: any) { setBackupMsg({ ok: false, text: e.message }); }
+  }
+
+  async function restoreFromInput(file: File | undefined) {
+    if (!file) return;
+    try {
+      await finishRestore(await api("/api/backup/restore", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/zip" } }));
+    } catch (e: any) { setBackupMsg({ ok: false, text: e.message }); }
+    if (restoreInput.current) restoreInput.current.value = "";
+  }
+
+  async function copyDiagnostics() {
+    setDiagMsg("");
+    try {
+      const { text } = await api<{ text: string }>("/api/diagnostics");
+      setDiag(text);
+      setDiagMsg((await copyText(text)) ? "Copied. Paste it into a message or e-mail to whoever is helping you." : "Select the text below and copy it.");
+    } catch (e: any) { setDiagMsg(e.message); }
+  }
+
+  async function runUpdateCheck() {
+    setChecking(true);
+    try { await checkUpdate(true); } catch { /* shown below */ }
+    setChecking(false);
+  }
+
   const [name, setName] = useState(settings?.sec_name ?? "");
   const [email, setEmail] = useState(settings?.sec_email ?? "");
   const [touched, setTouched] = useState(false);
@@ -312,13 +379,30 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels }: {
 
       <div className="card setting">
         <h3>Appearance</h3>
-        <div className="segmented">
-          {(["system", "light", "dark"] as const).map((t) => (
-            <button key={t} className={theme === t ? "on" : ""} onClick={() => setTheme(t)}>
-              <Icon name={t === "dark" ? "moon" : t === "light" ? "sun" : "settings"} size={15} /> {t[0].toUpperCase() + t.slice(1)}
-            </button>
-          ))}
+        <div className="appearance">
+          <div>
+            <span className="muted small" id="theme-label">Theme</span>
+            <div className="segmented" role="radiogroup" aria-labelledby="theme-label">
+              {(["system", "light", "dark"] as const).map((t) => (
+                <button key={t} className={theme === t ? "on" : ""} onClick={() => setTheme(t)} role="radio" aria-checked={theme === t}>
+                  <Icon name={t === "dark" ? "moon" : t === "light" ? "sun" : "settings"} size={15} /> {t[0].toUpperCase() + t.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <span className="muted small" id="text-label">Text size</span>
+            <div className="segmented" role="radiogroup" aria-labelledby="text-label">
+              {TEXT_SCALES.map((v, i) => (
+                <button key={v} className={Math.abs(textScale - v) < 0.01 ? "on" : ""} onClick={() => setTextScale(v)} role="radio"
+                  aria-checked={Math.abs(textScale - v) < 0.01} aria-label={["Normal", "Large", "Larger", "Largest"][i]}>
+                  <span style={{ fontSize: 12 + i * 2.5, fontWeight: 700 }}>A</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
+        <p className="muted small">Text size also works with {navigator.platform.includes("Mac") ? "⌘" : "Ctrl+"}+ and {navigator.platform.includes("Mac") ? "⌘" : "Ctrl+"}−.</p>
       </div>
 
       <div className="card setting">
@@ -347,6 +431,51 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels }: {
           ))}
         </div>
         {logFile && <p className="muted small">Engine log: <code>{logFile}</code></p>}
+      </div>
+
+      <div className="card setting">
+        <h3>Back up and restore</h3>
+        <p className="muted">One small file with your portfolio, alerts, recent analyses and settings. Use it to move to a new Mac or to
+          recover if something goes wrong. Downloaded filings and AI models are not included; they download again when needed.</p>
+        <div className="row">
+          <button className="btn" onClick={backupNow}><Icon name="download" size={15} /> Back up now</button>
+          <button className="btn ghost" onClick={restore}><Icon name="refresh" size={15} /> Restore from a backup…</button>
+          <input ref={restoreInput} type="file" accept=".zip,application/zip" hidden onChange={(e) => restoreFromInput(e.target.files?.[0])} />
+        </div>
+        {backupMsg && <p className={`small ${backupMsg.ok ? "ok" : "error"}`} role="status">{backupMsg.text}{" "}
+          {backupMsg.path && <button className="link-btn inline" onClick={() => revealFile(backupMsg.path!)}>Show in Finder</button>}</p>}
+      </div>
+
+      <div className="card setting">
+        <h3>Help</h3>
+        <div className="row wrap">
+          <button className="btn ghost" onClick={startTour}><Icon name="spark" size={15} /> Take the tour again</button>
+          <button className="btn ghost" onClick={copyDiagnostics}><Icon name="file" size={15} /> Copy diagnostics</button>
+        </div>
+        <p className="muted small">Something not working? <b>Copy diagnostics</b> collects the app version, your Mac's system version, storage use and
+          recent errors, with your name and e-mail removed, so you can paste it into a message. Nothing is sent automatically.</p>
+        {diagMsg && <p className="small ok" role="status">{diagMsg}</p>}
+        {diag && <textarea className="diag" readOnly value={diag} aria-label="Diagnostics" onFocus={(e) => e.currentTarget.select()} />}
+        <h4>Keyboard shortcuts</h4>
+        <table className="shortcuts"><tbody>
+          {SHORTCUTS.map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}
+        </tbody></table>
+      </div>
+
+      <div className="card setting">
+        <div className="card-head"><h3>Version and updates</h3><span className="muted small">EarningsPulse {update?.current ?? ""}</span></div>
+        {update?.newer ? (
+          <div className="callout"><Icon name="download" size={16} />
+            <div><b>Version {update.latest} is available</b>{update.published && <span className="muted"> (released {update.published})</span>}.
+              Download it, open the .dmg and drag EarningsPulse to Applications to replace this version. Your data is kept.
+              <div className="row" style={{ marginTop: 8 }}>
+                <button className="btn primary small" onClick={() => openExternal(update.download_url || update.url || "")}>Download {update.latest}</button>
+                {update.url && <button className="btn ghost small" onClick={() => openExternal(update.url!)}>What's new</button>}
+              </div></div></div>
+        ) : (
+          <p className="muted small">{update?.error ? update.error : update?.latest ? "You have the latest version." : "The app checks for new versions when it starts."}</p>
+        )}
+        <button className="btn ghost small" style={{ marginTop: 10 }} onClick={runUpdateCheck} disabled={checking}><Icon name="refresh" size={14} /> {checking ? "Checking…" : "Check now"}</button>
       </div>
 
       <div className="card setting">

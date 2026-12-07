@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alertText, api, notify, waitForEngine, type Alert, type Guide, type Settings, type WatchResponse } from "./api";
+import { alertText, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse } from "./api";
 import Analyze, { type OpenRequest } from "./Analyze";
 import PortfolioPage from "./Portfolio";
 import ComparePage from "./Compare";
 import Models from "./Models";
 import { GuidePage, SettingsPage } from "./Pages";
 import { AppMark, Icon } from "./components";
+import { CommandPalette, MOD, Tour, TOUR, UpdateBanner, type Command } from "./Extras";
 
 type Page = "analyze" | "portfolio" | "compare" | "models" | "guide" | "settings";
 
@@ -39,6 +40,11 @@ export default function App() {
   const [themePref, setThemePref] = useState<Settings["theme"]>("system");
   const [sysTheme, setSysTheme] = useState(systemTheme());
   const theme = themePref === "system" ? sysTheme : themePref;
+  const [textScale, setTextScaleState] = useState(1);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [hiddenUpdate, setHiddenUpdate] = useState(() => { try { return localStorage.getItem("ep.hideUpdate") || ""; } catch { return ""; } });
 
   useEffect(() => {
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -52,6 +58,8 @@ export default function App() {
     const s = await api<Settings>("/api/settings");
     setSettings(s);
     setThemePref(s.theme);
+    setTextScaleState(s.text_scale || 1);
+    applyTextScale(s.text_scale || 1);
     if (!s.sec_user_agent_valid) setPage("settings");
   }, []);
 
@@ -61,6 +69,8 @@ export default function App() {
         await loadSettings();
         setGuide(await api<Guide>("/api/guide"));
         setReady(true);
+        const s = await api<Settings>("/api/settings");
+        if (!s.tour_done) setTourStep(0);
       })
       .catch((e) => setBootError(String(e.message || e)));
   }, [loadSettings]);
@@ -97,6 +107,71 @@ export default function App() {
   const startCompare = (tickers: string[]) => { setCompareFrom(page); setCompareSet(tickers); setPage("compare"); };
   const unread = alerts.filter((a) => !a.read).length;
 
+  // update check: shortly after launch, then every 6 hours (the engine caches GitHub's answer)
+  const checkUpdate = useCallback(async (force = false) => {
+    const u = await api<UpdateInfo>(`/api/update${force ? "?force=true" : ""}`);
+    setUpdate(u);
+    return u;
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const first = window.setTimeout(() => checkUpdate().catch(() => {}), 4000);
+    const t = window.setInterval(() => checkUpdate().catch(() => {}), 6 * 3600 * 1000);
+    return () => { window.clearTimeout(first); window.clearInterval(t); };
+  }, [ready, checkUpdate]);
+  const hideUpdate = () => {
+    if (!update?.latest) return;
+    setHiddenUpdate(update.latest);
+    try { localStorage.setItem("ep.hideUpdate", update.latest); } catch { /* fine */ }
+  };
+
+  const setTextScale = async (v: number) => {
+    const scale = Math.min(1.5, Math.max(1, v));
+    setTextScaleState(scale);
+    applyTextScale(scale);
+    try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ text_scale: scale }) }); } catch { /* keep local choice */ }
+  };
+  const closeTour = async () => {
+    setTourStep(null);
+    if (!settings?.sec_user_agent_valid) setPage("settings");
+    try { setSettings(await api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ tour_done: true }) })); } catch { /* shown again next time */ }
+  };
+  const go = (p: Page) => { setPage(p); setPalette(false); };
+
+  // keyboard: ⌘K palette, ⌘1-5 screens, ⌘, settings, ⌘+/⌘-/⌘0 text size
+  useEffect(() => {
+    if (!ready) return;
+    const fn = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "k") { e.preventDefault(); setPalette((p) => !p); return; }
+      if (tourStep !== null) return;
+      if (k >= "1" && k <= "5" && !e.shiftKey) { e.preventDefault(); go(NAV[Number(k) - 1].id); }
+      else if (k === ",") { e.preventDefault(); go("settings"); }
+      else if (k === "=" || k === "+") { e.preventDefault(); setTextScale(TEXT_SCALES.find((x) => x > textScale + 0.01) ?? 1.5); }
+      else if (k === "-") { e.preventDefault(); setTextScale([...TEXT_SCALES].reverse().find((x) => x < textScale - 0.01) ?? 1); }
+      else if (k === "0") { e.preventDefault(); setTextScale(1); }
+    };
+    window.addEventListener("keydown", fn);
+    return () => window.removeEventListener("keydown", fn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, tourStep, textScale]);
+
+  const commands: Command[] = [
+    ...NAV.map((n, i) => ({ id: "go:" + n.id, label: `Go to ${n.label}`, hint: `${MOD}${i + 1}`, icon: n.icon, run: () => go(n.id) })),
+    { id: "theme", label: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", hint: "Theme: dark / light", icon: theme === "dark" ? "sun" : "moon",
+      run: () => changeTheme(theme === "dark" ? "light" : "dark") },
+    { id: "check", label: "Check for new filings now", hint: "Portfolio", icon: "refresh",
+      run: () => { api("/api/watchlist/check", { method: "POST" }).then(() => loadWatch()).catch(() => {}); go("portfolio"); } },
+    { id: "bigger", label: "Make text larger", hint: `${MOD}+`, icon: "plus", run: () => setTextScale(TEXT_SCALES.find((x) => x > textScale + 0.01) ?? 1.5) },
+    { id: "normal", label: "Normal text size", hint: `${MOD}0`, icon: "search", run: () => setTextScale(1) },
+    { id: "backup", label: "Back up or restore your portfolio", hint: "Settings", icon: "download", run: () => go("settings") },
+    { id: "update", label: "Check for app updates", hint: "Settings", icon: "refresh", run: () => { checkUpdate(true).catch(() => {}); go("settings"); } },
+    { id: "tour", label: "Take the tour again", icon: "spark", run: () => setTourStep(0) },
+  ];
+  const paletteOpen = (c: Company) => openCompany(c);
+  const tourNav = tourStep !== null ? TOUR[tourStep].nav : undefined;
+
   const changeTheme = async (t: Settings["theme"]) => {
     setThemePref(t);
     try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ theme: t }) }); } catch { /* keep local choice */ }
@@ -121,15 +196,19 @@ export default function App() {
       <aside className="sidebar" data-tauri-drag-region>
         <div className="drag-region" data-tauri-drag-region />
         <div className="brand" data-tauri-drag-region><AppMark size={34} /><div data-tauri-drag-region><b data-tauri-drag-region>EarningsPulse</b><span data-tauri-drag-region>Sentiment &amp; health from every quarterly result</span></div></div>
-        <nav>
-          {NAV.map((n) => (
-            <button key={n.id} className={page === n.id || (page === "compare" && n.id === "portfolio") ? "nav on" : "nav"} onClick={() => setPage(n.id)}>
+        <nav aria-label="Screens">
+          {NAV.map((n, i) => (
+            <button key={n.id} className={`nav${page === n.id || (page === "compare" && n.id === "portfolio") ? " on" : ""}${tourNav === n.id ? " tour-hl" : ""}`}
+              onClick={() => setPage(n.id)} aria-current={page === n.id ? "page" : undefined} title={`${n.label} (${MOD}${i + 1})`}>
               <Icon name={n.icon} /> {n.label}
               {n.id === "portfolio" && unread > 0 && <span className="count" aria-label={`${unread} new alerts`}>{unread}</span>}
               {n.id === "settings" && settings && !settings.sec_user_agent_valid && <span className="dot-alert" />}
             </button>
           ))}
         </nav>
+        <button className="nav search-nav" onClick={() => setPalette(true)} aria-label={`Search companies and commands (${MOD}K)`}>
+          <Icon name="search" /> Search <kbd>{MOD}K</kbd>
+        </button>
         <div className="sidebar-fill" data-tauri-drag-region />
         <div className="sidebar-foot">
           <button className="theme-toggle" onClick={() => changeTheme(theme === "dark" ? "light" : "dark")} title="Switch light / dark">
@@ -138,8 +217,9 @@ export default function App() {
           <p>Not investment advice. Runs locally on your Mac.</p>
         </div>
       </aside>
-      <main className="main">
+      <main className="main" aria-label={NAV.find((n) => n.id === page)?.label ?? "Compare"}>
         <div className="drag-region top" data-tauri-drag-region />
+        {update?.newer && update.latest !== hiddenUpdate && <UpdateBanner info={update} onDismiss={hideUpdate} />}
         {page === "analyze" && <Analyze theme={theme} guide={guide} secOk={!!settings?.sec_user_agent_valid}
           goSettings={() => setPage("settings")} goModels={() => setPage("models")} openGuide={openGuide}
           openReq={openReq} watched={watched} toggleWatch={toggleWatch} portfolio={watch?.items ?? []} startCompare={startCompare} />}
@@ -150,8 +230,11 @@ export default function App() {
         {page === "models" && <Models />}
         {page === "guide" && <GuidePage guide={guide} target={guideTarget} clearTarget={clearGuideTarget} />}
         {page === "settings" && <SettingsPage settings={settings} onSaved={(s) => setSettings(s)} theme={themePref} setTheme={changeTheme}
-          goModels={() => setPage("models")} />}
+          goModels={() => setPage("models")} textScale={textScale} setTextScale={setTextScale} startTour={() => setTourStep(0)}
+          update={update} checkUpdate={checkUpdate} reloadWatch={loadWatch} />}
       </main>
+      {tourStep !== null && <Tour step={tourStep} setStep={(n) => { setTourStep(n); const nav = TOUR[n].nav; if (nav) setPage(nav as Page); }} onClose={closeTour} />}
+      {palette && <CommandPalette commands={commands} secOk={!!settings?.sec_user_agent_valid} openCompany={paletteOpen} onClose={() => setPalette(false)} />}
     </div>
   );
 }

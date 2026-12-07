@@ -198,7 +198,7 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
         </div>
         {paste != null && (
           <div className="paste">
-            <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={3} autoFocus
+            <textarea aria-label="Tickers to add" value={paste} onChange={(e) => setPaste(e.target.value)} rows={3} autoFocus
               placeholder="AAPL, MSFT, NVDA, GOOGL — separated by commas, spaces or new lines (copy a column from a spreadsheet)" />
             <div className="row gap">
               <button className="btn primary" disabled={!paste.trim()} onClick={() => { addMany(paste.split(/[\s,;]+/).filter(Boolean)); setPaste(null); }}>
