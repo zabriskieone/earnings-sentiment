@@ -1,0 +1,34 @@
+# Rewrite existing GitHub release pages from their What's new files
+# (src/earnings_sentiment/whatsnew/<version>.json). Run it from the Actions tab:
+# "Update release notes" -> Run workflow, after editing a notes file or to backfill old releases.
+name: Update release notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "Versions to rewrite, separated by spaces"
+        required: true
+        default: "0.5.0 0.6.0 0.7.0 0.8.0"
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSIONS: ${{ github.event.inputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rewrite release pages
+        run: |
+          for v in $VERSIONS; do
+            v="${v#v}"
+            if [ ! -f "src/earnings_sentiment/whatsnew/$v.json" ]; then echo "No notes file for $v, skipped"; continue; fi
+            python3 tools/release_notes.py "$v" --signed --repo "${{ github.repository }}" > notes.md
+            title=$(python3 -c "import json,sys; print(json.load(open('src/earnings_sentiment/whatsnew/'+sys.argv[1]+'.json'))['title'])" "$v")
+            gh release edit "v$v" --notes-file notes.md --title "EarningsPulse $v: $title"
+            echo "Updated v$v: $title"
+          done
