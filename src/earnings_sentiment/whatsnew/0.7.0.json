@@ -1,0 +1,23 @@
+{
+  "version": "0.7.0",
+  "date": "2026-12-07",
+  "title": "A fresh new look",
+  "summary": "EarningsPulse got a makeover: calmer Harbor colours, charts that are easier to read, glass you can tune, and more tone models, including your own.",
+  "highlights": [
+    {"title": "Harbor colours", "text": "Navy, teal and a touch of amber, in light and dark mode, across the whole app and every chart.", "image": "app-overview-dark.png", "open": "settings:appearance"},
+    {"title": "Charts that read at a glance", "text": "Each bar shows the slice kept as profit, values sit in the chart header, and bars spring up as you scroll to them.", "image": "app-health-light.png", "open": "analyze:Financials"},
+    {"title": "Frosted or Liquid glass", "text": "The sidebar is frosted by default. Prefer more see-through? Pick Liquid; it looks best on macOS 26 or later.", "open": "settings:appearance"},
+    {"title": "More tone models, or bring your own", "text": "Two new finance models in the catalogue, and an Add your own tab that tests any compatible model for speed and agreement.", "image": "app-models.png", "open": "models"}
+  ],
+  "improvements": [
+    "Search moved to the top of the sidebar, with the companies you watch right below it",
+    "Settings now has its own sidebar, so everything is one click away",
+    "A tidier install window"
+  ],
+  "fixes": [
+    "0.7.1: the arrow in the install window points the right way",
+    "0.7.2: hiding a line in a chart no longer squashes the chart",
+    "0.7.2: bank revenue (JPMorgan and others) is read correctly",
+    "0.7.3: bars have no outlines, sparkline dots are round, and Liquid glass no longer covers the window buttons"
+  ]
+}

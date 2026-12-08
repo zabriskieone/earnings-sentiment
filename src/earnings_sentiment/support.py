@@ -51,7 +51,26 @@ def arch() -> str:
 _update_cache: dict = {"at": 0.0, "data": None}
 
 
-def check_update(force: bool = False, fetch=None) -> dict:
+def _next_notes(latest: str, fetch_notes=None) -> dict | None:
+    """The new version's own What's new file (from its GitHub tag), for the update banner's preview."""
+    from . import whatsnew
+    try:
+        if fetch_notes:
+            notes = fetch_notes(latest)
+        else:
+            r = requests.get(whatsnew.remote_url(latest), timeout=8, headers={"User-Agent": f"EarningsPulse/{__version__}"})
+            if r.status_code != 200:
+                return None
+            notes = r.json()
+        for h in notes.get("highlights", []):
+            if h.get("image"):
+                h["image_url"] = whatsnew.image_url(latest, h["image"], h.get("image_tag"))
+        return notes
+    except Exception:  # older releases have no notes file; the banner falls back to the release page
+        return None
+
+
+def check_update(force: bool = False, fetch=None, fetch_notes=None) -> dict:
     """{current, latest, newer, url, download_url, published, notes} or {current, error}."""
     now = time.time()
     if not force and _update_cache["data"] and now - _update_cache["at"] < UPDATE_EVERY_SECONDS:
@@ -76,6 +95,8 @@ def check_update(force: bool = False, fetch=None) -> dict:
         "published": (rel.get("published_at") or "")[:10], "notes": (rel.get("body") or "")[:4000],
         "checked_at": now,
     }
+    if data["newer"]:
+        data["whatsnew"] = _next_notes(latest, fetch_notes)
     _update_cache.update(at=now, data=data)
     return data
 

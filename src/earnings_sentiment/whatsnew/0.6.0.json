@@ -1,0 +1,16 @@
+{
+  "version": "0.6.0",
+  "date": "2026-12-07",
+  "title": "Red flags and insider trades",
+  "summary": "Three new ways to spot trouble early: accounting warning signs, what the people running the company are buying and selling, and the tone of results the moment they're out.",
+  "highlights": [
+    {"title": "Red flags", "text": "Three checks accountants use: signs of earnings manipulation, financial distress, and profit that cash doesn't back up. Each one explains what's driving it.", "image": "app-redflags.png", "open": "analyze:Health"},
+    {"title": "Insider trades", "text": "What directors and officers bought and sold in the last 12 months. Purchases come first, because they tend to say more than sales.", "image": "app-insiders.png", "open": "analyze:Insiders"},
+    {"title": "Results tone, straight away", "text": "When a company you follow announces results, its press release is scored at once, so you know if the tone rose or fell weeks before the full report.", "open": "alerts"}
+  ],
+  "improvements": [
+    "Red flags show up on Overview, Health and in your Portfolio",
+    "Banks and insurers are recognised, and the checks that don't suit them are skipped"
+  ],
+  "fixes": []
+}

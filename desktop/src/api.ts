@@ -152,11 +152,16 @@ export type Settings = {
   last_backup: number | null;
   welcome_done: boolean;
   alert_kinds: AlertKind[];
+  whatsnew_seen: string | null;
 };
+
+export type Highlight = { title: string; text: string; image?: string; image_tag?: string; image_url?: string; open?: string };
+export type Notes = { version: string; date: string; title: string; summary: string; highlights: Highlight[]; improvements: string[]; fixes: string[] };
+export type WhatsNewResponse = { current: string; seen: string | null; show: Notes[]; all: Notes[] };
 
 export type UpdateInfo = {
   current: string; latest?: string; newer?: boolean; url?: string; download_url?: string;
-  published?: string; notes?: string; error?: string;
+  published?: string; notes?: string; error?: string; whatsnew?: Notes | null;
 };
 
 export type Company = { ticker: string; name: string; cik: string };

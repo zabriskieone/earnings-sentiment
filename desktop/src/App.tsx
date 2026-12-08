@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alertText, alertTitle, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse } from "./api";
+import { alertText, alertTitle, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse, type WhatsNewResponse } from "./api";
+import { WhatsNewSheet } from "./WhatsNew";
 import { AlertsPage, DiscoverPage, TodayPage, Welcome } from "./Front";
 import Analyze, { type OpenRequest } from "./Analyze";
 import PortfolioPage from "./Portfolio";
@@ -34,6 +35,9 @@ export default function App() {
   const [bootSecs, setBootSecs] = useState(0);
   const [page, setPage] = useState<Page>("today");
   const [welcome, setWelcome] = useState(false);
+  const [wn, setWn] = useState<WhatsNewResponse | null>(null);
+  const [wnOpen, setWnOpen] = useState<WhatsNewResponse["show"] | null>(null);
+  const [settingsSection, setSettingsSection] = useState<{ id: string; at: number } | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [guide, setGuide] = useState<Guide | null>(null);
   const [guideTarget, setGuideTarget] = useState<string | null>(null);
@@ -79,9 +83,15 @@ export default function App() {
         const s = await loadSettings();
         setGuide(await api<Guide>("/api/guide"));
         const w = await api<WatchResponse>("/api/watchlist").catch(() => null);
+        const notes = await api<WhatsNewResponse>("/api/whatsnew").catch(() => null);
+        setWn(notes);
         const followed = (w?.items.length ?? 0) > 0;
         setReady(true);
-        if (!s.welcome_done && !followed) setWelcome(true);           // brand-new: the Welcome screen
+        if (!s.welcome_done && !followed) {                            // brand-new: the Welcome screen, no "what's new"
+          setWelcome(true);
+          if (notes) api("/api/settings", { method: "PUT", body: JSON.stringify({ whatsnew_seen: notes.current }) }).catch(() => {});
+        }
+        else if (notes && notes.show.length) setWnOpen(notes.show);    // updated since last time: show the highlights once
         else if (!s.sec_user_agent_valid) setPage("settings");
         else if (!s.tour_done) setTourStep(0);
       })
@@ -157,6 +167,28 @@ export default function App() {
     try { setSettings(await api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ tour_done: true }) })); } catch { /* shown again next time */ }
   };
   const go = (p: Page) => { setPage(p); setPalette(false); };
+  const closeWhatsNew = useCallback(() => {
+    setWnOpen(null);
+    if (wn) api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ whatsnew_seen: wn.current }) }).then(setSettings).catch(() => {});
+  }, [wn]);
+  const openWhatsNew = () => {
+    if (!wn) return;
+    const cur = wn.current.split(".").slice(0, 2).join(".");
+    setWnOpen(wn.show.length ? wn.show : wn.all.filter((n) => n.version.startsWith(cur + ".")));
+  };
+  /** "Show me" from What's new: a screen, a company tab, a Settings section, the tour or ⌘K. */
+  const showMe = (t: string) => {
+    const [what, arg] = t.split(":");
+    if (what === "tour") { setTourStep(0); return; }
+    if (what === "palette") { setPalette(true); return; }
+    if (what === "settings") { setSettingsSection({ id: arg || "identity", at: Date.now() }); setPage("settings"); return; }
+    if (what === "analyze") {
+      const first = watch?.items?.[0];
+      if (first) openCompany(first, null, arg); else setPage("analyze");
+      return;
+    }
+    if (NAV.some((n) => n.id === what)) setPage(what as Page);
+  };
 
   // keyboard: ⌘K palette, ⌘1-5 screens, ⌘, settings, ⌘+/⌘-/⌘0 text size
   useEffect(() => {
@@ -188,6 +220,7 @@ export default function App() {
     { id: "backup", label: "Back up or restore your portfolio", hint: "Settings", icon: "download", run: () => go("settings") },
     { id: "update", label: "Check for app updates", hint: "Settings", icon: "refresh", run: () => { checkUpdate(true).catch(() => {}); go("settings"); } },
     { id: "tour", label: "Take the tour again", icon: "spark", run: () => setTourStep(0) },
+    { id: "whatsnew", label: "What's new in this version", hint: "Release highlights", icon: "spark", run: () => { setPalette(false); openWhatsNew(); } },
   ];
   const paletteOpen = (c: Company) => openCompany(c);
   const tourNav = tourStep !== null ? TOUR[tourStep].nav : undefined;
@@ -280,9 +313,11 @@ export default function App() {
         {page === "guide" && <GuidePage guide={guide} target={guideTarget} clearTarget={clearGuideTarget} />}
         {page === "settings" && <SettingsPage settings={settings} onSaved={(s) => setSettings(s)} theme={themePref} setTheme={changeTheme}
           goModels={() => setPage("models")} textScale={textScale} setTextScale={setTextScale} startTour={() => setTourStep(0)}
-          update={update} checkUpdate={checkUpdate} reloadWatch={loadWatch} glass={glass} setGlass={setGlass} />}
+          update={update} checkUpdate={checkUpdate} reloadWatch={loadWatch} glass={glass} setGlass={setGlass}
+          section={settingsSection} history={wn?.all ?? []} openWhatsNew={openWhatsNew} showMe={showMe} />}
       </main>
       {tourStep !== null && <Tour step={tourStep} setStep={(n) => { setTourStep(n); const nav = TOUR[n].nav; if (nav) setPage(nav as Page); }} onClose={closeTour} />}
+      {wnOpen && wn && <WhatsNewSheet notes={wnOpen} current={wn.current} onOpen={showMe} onClose={closeWhatsNew} />}
       {welcome && <Welcome settings={settings} onDone={async () => { setWelcome(false); await loadSettings(); await loadWatch().catch(() => {}); setPage("today"); }} />}
       {palette && <CommandPalette commands={commands} secOk={!!settings?.sec_user_agent_valid} openCompany={paletteOpen} onClose={() => setPalette(false)} />}
     </div>

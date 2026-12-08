@@ -37,6 +37,9 @@ every quarterly result a company files with the US SEC and shows:
   and the Portfolio table: earnings manipulation (Beneish M-Score), financial distress
   (Altman Z″, no share price needed) and earnings quality (accruals), each showing
   what drives it. Not applied to banks and insurers.
+* **What's new** *(0.8.1)*: after each update the app shows a short page of highlights
+  with pictures and a **Show me** button for each; the update banner previews the next
+  version's highlights before you download; Settings → Updates lists every version.
 * **Today** *(0.8)*: the app now opens on a plain-English summary of the companies you
   follow ("Two of your four companies are improving"), one sentence on the latest result,
   who is expected to report next, and their latest announcements.
@@ -324,6 +327,8 @@ install-app.sh                 one-line installer for the Mac app
 desktop/                       Mac app: Tauri shell (src-tauri/) + React interface (src/)
 packaging/engine.spec          PyInstaller recipe that bundles the Python engine into the app
 tools/export_models.py         builds the ONNX sentiment models published on GitHub Releases
+tools/release_notes.py         turns a version's What's new file into its GitHub release page
+tools/whatsnew_thumbs.py       small offline screenshots for the in-app What's new sheet
 install.sh / install.ps1       one-line installers for the browser version (Mac/Linux, Windows)
 start.sh / start.bat           launchers (also "Start EarningsPulse.command" for macOS Finder)
 app.py                         Streamlit dashboard
@@ -340,6 +345,10 @@ src/earnings_sentiment/
   watchlist.py                 followed companies, new-filing checks and alerts
   compare.py                   side-by-side comparison by calendar quarter
   support.py                   update check, backup/restore, diagnostics
+  whatsnew.py, whatsnew/       release notes, one JSON file per version (app + GitHub page)
+  news.py                      company news from 8-K filings, expected report dates
+  discover.py                  Discover rankings (XBRL frames), just filed, expected this week
+  today.py                     Today screen sentences and summary
   redflags.py                  Beneish M-Score, Altman Z″, accruals
   custom_models.py             add your own model: fetch, check, time, compare
   insiders.py                  insider trades from SEC Form 4
@@ -357,6 +366,23 @@ docs/METHODOLOGY.md            how every number is computed, with references
 ```
 
 Run the tests: `pip install -r requirements-dev.txt && pytest`.
+
+### Writing release notes
+
+Each release has one notes file, `src/earnings_sentiment/whatsnew/<version>.json`. The app
+shows it after the update and the release build turns it into the GitHub release page, so it
+is written for users, not developers:
+
+* **title**: a few words on what the release is about ("A front door for your companies").
+* **summary**: one or two sentences on why someone would care.
+* **highlights**: two to five cards. Each has a **title**, one friendly **text** (benefit
+  first, no jargon), an optional **image** from `docs/images/`, and an optional **open**
+  target for the Show me button (`today`, `discover`, `alerts`, `portfolio`, `models`,
+  `tour`, `palette`, `analyze:<Tab>`, `settings:<section>`).
+* **improvements** and **fixes**: short lines, shown under "Also improved and fixed".
+
+Then run `python tools/whatsnew_thumbs.py` so the app has the screenshots offline. A
+release without a notes file still publishes, with install instructions only.
 
 ---
 

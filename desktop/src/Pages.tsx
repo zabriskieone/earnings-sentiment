@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, copyText, getEngine, isTauri, openExternal, pickBackupFile, pickFolder, revealFile, TEXT_SCALES, useDataDir, type Guide, type Settings, type Storage, type UpdateInfo } from "./api";
+import { api, copyText, getEngine, isTauri, openExternal, pickBackupFile, pickFolder, revealFile, TEXT_SCALES, useDataDir, type Guide, type Settings, type Storage, type UpdateInfo, type Notes } from "./api";
+import { NotesView, VersionHistory } from "./WhatsNew";
 import { SHORTCUTS } from "./Extras";
 import { Icon, fmtBytes } from "./components";
 
@@ -200,14 +201,16 @@ export function GuidePage({ guide, target, clearTarget }: { guide: Guide | null;
 // ================================================================ Settings
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, textScale, setTextScale, startTour, update, checkUpdate, reloadWatch, glass, setGlass }: {
+export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, textScale, setTextScale, startTour, update, checkUpdate, reloadWatch, glass, setGlass, section, history, openWhatsNew, showMe }: {
   settings: Settings | null; onSaved: (s: Settings) => void; theme: Settings["theme"];
   setTheme: (t: Settings["theme"]) => void; goModels: () => void;
   textScale: number; setTextScale: (v: number) => void; startTour: () => void;
   update: UpdateInfo | null; checkUpdate: (force?: boolean) => Promise<UpdateInfo>; reloadWatch: () => Promise<void>;
   glass: Settings["glass"]; setGlass: (g: Settings["glass"]) => void;
+  section?: { id: string; at: number } | null; history: Notes[]; openWhatsNew: () => void; showMe: (t: string) => void;
 }) {
-  const [sec, setSec] = useState<string>("identity");
+  const [sec, setSec] = useState<string>(section?.id ?? "identity");
+  useEffect(() => { if (section) setSec(section.id); }, [section]);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string; path?: string } | null>(null);
   const [diag, setDiag] = useState("");
   const [diagMsg, setDiagMsg] = useState("");
@@ -530,8 +533,18 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
         ) : (
           <p className="muted small">{update?.error ? update.error : update?.latest ? "You have the latest version." : "The app checks for new versions when it starts."}</p>
         )}
-        <button className="btn ghost small" style={{ marginTop: 10 }} onClick={runUpdateCheck} disabled={checking}><Icon name="refresh" size={14} /> {checking ? "Checking…" : "Check now"}</button>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn ghost small" onClick={runUpdateCheck} disabled={checking}><Icon name="refresh" size={14} /> {checking ? "Checking…" : "Check now"}</button>
+          <button className="btn ghost small" onClick={openWhatsNew}><Icon name="spark" size={14} /> What's new in this version</button>
+        </div>
+        {update?.newer && update.whatsnew && <div className="update-preview"><NotesView notes={update.whatsnew} compact /></div>}
       </div>
+      {history.length > 0 && (
+        <div className="card setting">
+          <h3>Version history</h3>
+          <VersionHistory all={history} onOpen={showMe} />
+        </div>
+      )}
       <div className="card setting">
         <h3>About</h3>
         <p className="muted small">EarningsPulse is a free, open-source hobby research tool. Automated text and ratio analysis of public

@@ -214,27 +214,8 @@ jobs:
           merge-multiple: true
       - name: Publish release
         run: |
-          cat > notes.md <<EOF
-          ## EarningsPulse ${VERSION} for Mac
-
-          **Install with one command** (Terminal):
-
-          \`\`\`bash
-          curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install-app.sh | bash
-          \`\`\`
-
-          Or download the \`.dmg\` for your Mac below: **arm64** = Apple silicon (M1 and later), **x64** = Intel.
-          EOF
-          if [ "$SIGN" = true ]; then
-            printf "\n%s\n" "Signed with a Developer ID and notarised by Apple: open the .dmg, drag EarningsPulse to Applications, and double-click it." >> notes.md
-          else
-            cat >> notes.md <<EOF
-          This build is not yet signed by Apple: after dragging it to Applications, open it once, then go to
-          **System Settings → Privacy & Security → Open Anyway**. The one-command install avoids this step.
-          EOF
-          fi
-          cat >> notes.md <<EOF
-
-          Sentiment models download from inside the app (Models screen).
-          EOF
-          gh release create "v${VERSION}" out/* --target "${{ github.sha }}" --title "EarningsPulse ${VERSION}" --notes-file notes.md
+          # Friendly notes from src/earnings_sentiment/whatsnew/<version>.json (the same file the app shows)
+          if [ "$SIGN" = true ]; then SIGNED=--signed; else SIGNED=; fi
+          python3 tools/release_notes.py "${VERSION}" $SIGNED --repo "${{ github.repository }}" > notes.md
+          title=$(python3 -c "import json,sys,pathlib; p=pathlib.Path('src/earnings_sentiment/whatsnew/'+sys.argv[1]+'.json'); print(json.loads(p.read_text())['title'] if p.exists() else '')" "${VERSION}")
+          gh release create "v${VERSION}" out/* --target "${{ github.sha }}" --title "EarningsPulse ${VERSION}${title:+: $title}" --notes-file notes.md

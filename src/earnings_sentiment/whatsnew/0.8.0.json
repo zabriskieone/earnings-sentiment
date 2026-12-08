@@ -1,0 +1,18 @@
+{
+  "version": "0.8.0",
+  "date": "2026-12-08",
+  "title": "A front door for your companies",
+  "summary": "Open the app and see how your companies are doing in a sentence. Then find new ones worth a look, and keep up with everything they announce.",
+  "highlights": [
+    {"title": "Today", "text": "The app now opens on a plain-English summary: who's improving, the latest result in one sentence, who reports next, and what they've announced.", "image": "app-today-light.png", "open": "today"},
+    {"title": "Discover", "text": "Rank every company that files with the SEC by growth, margins or profit, see who's expected to report this week, and what was just filed.", "image": "app-discover.png", "open": "discover"},
+    {"title": "Company news", "text": "A new News tab on every company: leadership changes, deals, results and more, in plain English, with each press release's headline and tone.", "image": "app-news.png", "open": "analyze:News"},
+    {"title": "Alerts inbox", "text": "Results, new reports, new red flags and company news in one place. You choose which ones also pop up as notifications.", "image": "app-alerts.png", "open": "alerts"},
+    {"title": "A friendly welcome", "text": "New here? Enter your details, pick a few companies, and they're analysed in the background while you look around.", "image": "app-welcome.png"}
+  ],
+  "improvements": [
+    "⌘1 to ⌘5 now go to Today, Discover, Analyze, Portfolio and Alerts",
+    "Every deep-dive tab is still there, plus News"
+  ],
+  "fixes": []
+}

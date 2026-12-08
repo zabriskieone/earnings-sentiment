@@ -1,0 +1,38 @@
+{
+  "version": "0.5.0",
+  "date": "2026-12-07",
+  "title": "Ready to share with friends",
+  "summary": "Everything you need to hand EarningsPulse to someone else: a short tour, a heads-up when there's a new version, and a way to keep your portfolio safe.",
+  "highlights": [
+    {
+      "title": "A quick tour",
+      "text": "First time in? Six short cards walk you round every screen. Replay it any time from Settings.",
+      "image": "app-tour.png",
+      "open": "tour",
+      "image_tag": "0.6.0"
+    },
+    {
+      "title": "Jump anywhere with ⌘K",
+      "text": "Type a company or a screen name and press Return. ⌘1 to ⌘5 switch screens without the mouse.",
+      "image": "app-palette.png",
+      "open": "palette",
+      "image_tag": "0.6.0"
+    },
+    {
+      "title": "Back up your portfolio",
+      "text": "One click saves your companies, alerts and settings to a file you can restore on this Mac or a new one.",
+      "open": "settings:backup"
+    },
+    {
+      "title": "Know when there's an update",
+      "text": "A small banner tells you when a new version is out, with a direct download for your Mac.",
+      "open": "settings:updates"
+    }
+  ],
+  "improvements": [
+    "Bigger text when you want it: ⌘+ and ⌘− or Settings → Appearance",
+    "Clear keyboard focus and VoiceOver labels throughout",
+    "Copy diagnostics (with your name and e-mail removed) if something needs fixing"
+  ],
+  "fixes": []
+}

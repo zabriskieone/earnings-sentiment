@@ -32,7 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, changes, charts, compare, config, discover, explain, logos, models, news, redflags, support, today, watchlist
+from . import __version__, changes, charts, compare, config, discover, explain, logos, models, news, redflags, support, today, watchlist, whatsnew
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError, Filing
 from datetime import date
@@ -91,6 +91,7 @@ class SettingsIn(BaseModel):
     glass: str | None = None
     welcome_done: bool | None = None
     alert_kinds: list[str] | None = None
+    whatsnew_seen: str | None = None
 
 
 ALERT_KINDS = ("results", "report", "flag", "news")  # what can raise a Mac notification
@@ -120,7 +121,7 @@ def get_settings() -> dict:
             "theme": s.get("theme", "system"), "active_model": models.active_model(),
             "text_scale": s.get("text_scale", 1.0), "tour_done": bool(s.get("tour_done", False)),
             "glass": s.get("glass", "frosted"), "last_backup": s.get("last_backup"), "version": __version__,
-            "welcome_done": bool(s.get("welcome_done", False)),
+            "welcome_done": bool(s.get("welcome_done", False)), "whatsnew_seen": s.get("whatsnew_seen"),
             "alert_kinds": s.get("alert_kinds", list(ALERT_KINDS)),
             "active_model_name": models.display_name(models.active_model()) if models.active_model() else None,
             "data_dir": str(config.DATA_DIR)}
@@ -152,6 +153,8 @@ def put_settings(body: SettingsIn) -> dict:
         changes["glass"] = body.glass
     if body.welcome_done is not None:
         changes["welcome_done"] = bool(body.welcome_done)
+    if body.whatsnew_seen is not None and re.fullmatch(r"\d+\.\d+\.\d+", body.whatsnew_seen):
+        changes["whatsnew_seen"] = body.whatsnew_seen
     if body.alert_kinds is not None:
         changes["alert_kinds"] = [k for k in ALERT_KINDS if k in body.alert_kinds]
     models.save_settings(**changes)
@@ -468,6 +471,22 @@ def clear_history() -> dict:
 
 
 # --------------------------------------------------------------------------- updates, backup, diagnostics
+def _with_images(notes: list[dict]) -> list[dict]:
+    for n in notes:
+        for h in n.get("highlights", []):
+            if h.get("image"):
+                h["image_url"] = whatsnew.image_url(n["version"], h["image"], h.get("image_tag"))
+    return notes
+
+
+@app.get("/api/whatsnew", dependencies=auth)
+def get_whatsnew() -> dict:
+    """{current, seen, show: notes to show after an update, all: every version's notes}."""
+    seen = models.load_settings().get("whatsnew_seen")
+    return {"current": __version__, "seen": seen, "show": _with_images(whatsnew.since(seen)),
+            "all": _with_images(whatsnew.load_all())}
+
+
 @app.get("/api/update", dependencies=auth)
 def update_check(force: bool = False) -> dict:
     return support.check_update(force=force)

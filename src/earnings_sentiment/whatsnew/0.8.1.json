@@ -1,0 +1,30 @@
+{
+  "version": "0.8.1",
+  "date": "2026-12-09",
+  "title": "See what's new",
+  "summary": "Updates now tell you what changed, with pictures and a button that takes you straight to each new feature.",
+  "highlights": [
+    {
+      "title": "What's new, after every update",
+      "text": "The first time a new version opens, a short page like this one shows the highlights. Click Show me to try each one.",
+      "image": "app-whatsnew.png",
+      "open": "whatsnew"
+    },
+    {
+      "title": "A preview before you update",
+      "text": "When a new version is out, See what's new in the banner shows its highlights before you download.",
+      "open": "settings:updates"
+    },
+    {
+      "title": "Version history",
+      "text": "Settings → Updates (or ⌘K, \"What's new\") lists what came in every version, in case you skipped a few.",
+      "open": "settings:updates"
+    }
+  ],
+  "improvements": [
+    "Release pages on GitHub now show the same highlights and screenshots"
+  ],
+  "fixes": [
+    "The update banner's buttons respond to clicks again (the strip that lets you drag the window was covering them)"
+  ]
+}

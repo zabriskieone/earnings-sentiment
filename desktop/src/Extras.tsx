@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, openExternal, type Company, type UpdateInfo } from "./api";
+import { NotesView } from "./WhatsNew";
 import { AppMark, Icon } from "./components";
 
 // v0.5: update banner, first-run tour, command palette (⌘K), keyboard shortcuts.
@@ -18,15 +19,19 @@ export const SHORTCUTS: [string, string][] = [
 
 // ---------------------------------------------------------------- update banner
 export function UpdateBanner({ info, onDismiss }: { info: UpdateInfo; onDismiss: () => void }) {
+  const [open, setOpen] = useState(false);
+  const wn = info.whatsnew;
   return (
-    <div className="update-banner" role="status">
+    <div className={`update-banner${open ? " open" : ""}`} role="status">
       <Icon name="download" size={16} />
-      <span><b>EarningsPulse {info.latest} is available.</b> <span className="muted">You have {info.current}.</span></span>
+      <span><b>EarningsPulse {info.latest} is available{wn ? `: ${wn.title}` : ""}.</b> <span className="muted">You have {info.current}.</span></span>
       <div className="row">
         <button className="btn primary small" onClick={() => openExternal(info.download_url || info.url || "")}>Download</button>
-        {info.url && <button className="btn ghost small" onClick={() => openExternal(info.url!)}>What's new</button>}
+        {wn ? <button className="btn ghost small" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? "Hide" : "See what's new"}</button>
+          : info.url && <button className="btn ghost small" onClick={() => openExternal(info.url!)}>What's new</button>}
         <button className="icon-btn" onClick={onDismiss} aria-label="Hide until the next version"><Icon name="x" size={15} /></button>
       </div>
+      {open && wn && <div className="update-preview"><NotesView notes={wn} compact /></div>}
     </div>
   );
 }
