@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alertText, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse } from "./api";
+import { alertText, alertTitle, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse } from "./api";
+import { AlertsPage, DiscoverPage, TodayPage, Welcome } from "./Front";
 import Analyze, { type OpenRequest } from "./Analyze";
 import PortfolioPage from "./Portfolio";
 import ComparePage from "./Compare";
@@ -8,15 +9,20 @@ import { GuidePage, SettingsPage } from "./Pages";
 import { AppMark, Icon } from "./components";
 import { CommandPalette, MOD, Tour, TOUR, UpdateBanner, type Command } from "./Extras";
 
-type Page = "analyze" | "portfolio" | "compare" | "models" | "guide" | "settings";
+type Page = "today" | "discover" | "analyze" | "portfolio" | "alerts" | "compare" | "models" | "guide" | "settings";
 
 const NAV: { id: Page; label: string; icon: string }[] = [
+  { id: "today", label: "Today", icon: "pulse" },
+  { id: "discover", label: "Discover", icon: "compass" },
   { id: "analyze", label: "Analyze", icon: "analyze" },
   { id: "portfolio", label: "Portfolio", icon: "star" },
+  { id: "alerts", label: "Alerts", icon: "bell" },
   { id: "models", label: "Models", icon: "models" },
   { id: "guide", label: "Guide", icon: "guide" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
+const MAIN_NAV: Page[] = ["today", "discover", "analyze", "portfolio", "alerts"];
+const BOTTOM_NAV: Page[] = ["models", "guide", "settings"];
 
 function systemTheme(): "light" | "dark" {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -26,7 +32,8 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState("");
   const [bootSecs, setBootSecs] = useState(0);
-  const [page, setPage] = useState<Page>("analyze");
+  const [page, setPage] = useState<Page>("today");
+  const [welcome, setWelcome] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [guide, setGuide] = useState<Guide | null>(null);
   const [guideTarget, setGuideTarget] = useState<string | null>(null);
@@ -63,17 +70,20 @@ export default function App() {
     setTextScaleState(s.text_scale || 1);
     setGlassState(s.glass || "frosted");
     applyTextScale(s.text_scale || 1);
-    if (!s.sec_user_agent_valid) setPage("settings");
+    return s;
   }, []);
 
   useEffect(() => {
     waitForEngine((s) => setBootSecs(s))
       .then(async () => {
-        await loadSettings();
+        const s = await loadSettings();
         setGuide(await api<Guide>("/api/guide"));
+        const w = await api<WatchResponse>("/api/watchlist").catch(() => null);
+        const followed = (w?.items.length ?? 0) > 0;
         setReady(true);
-        const s = await api<Settings>("/api/settings");
-        if (!s.tour_done) setTourStep(0);
+        if (!s.welcome_done && !followed) setWelcome(true);           // brand-new: the Welcome screen
+        else if (!s.sec_user_agent_valid) setPage("settings");
+        else if (!s.tour_done) setTourStep(0);
       })
       .catch((e) => setBootError(String(e.message || e)));
   }, [loadSettings]);
@@ -82,13 +92,16 @@ export default function App() {
   const loadWatch = useCallback(async () => {
     const [w, a] = await Promise.all([api<WatchResponse>("/api/watchlist"), api<Alert[]>("/api/alerts")]);
     setWatch(w); setAlerts(a);
+    const kinds = settingsRef.current?.alert_kinds ?? ["results", "report", "flag", "news"];
     for (const x of a) {
       if (x.read || notified.current.has(x.id)) continue;
       notified.current.add(x.id);
-      if (x.created_at >= startedAt.current - 5) notify(x.kind === "results" ? `${x.ticker}: results are out` : `${x.ticker}: new ${x.form}`,
-        alertText(x) + (x.kind === "report" ? " Analysing it now; open Portfolio to see it." : ""));
+      if (x.created_at >= startedAt.current - 5 && kinds.includes(x.kind)) notify(`${x.ticker}: ${alertTitle(x).toLowerCase()}`,
+        alertText(x) + (x.kind === "report" ? " Analysing it now; it'll be ready in Alerts." : ""));
     }
   }, []);
+  const settingsRef = useRef<Settings | null>(null);
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
   useEffect(() => {
     if (!ready) return;
     loadWatch().catch(() => {});
@@ -101,8 +114,8 @@ export default function App() {
     else await api("/api/watchlist", { method: "POST", body: JSON.stringify({ ticker }) });
     await loadWatch();
   };
-  const openCompany = (c: { ticker: string; name: string }, jobId?: string | null) => {
-    setOpenReq({ company: { ticker: c.ticker, name: c.name, cik: "" }, jobId: jobId ?? undefined, at: Date.now() });
+  const openCompany = (c: { ticker: string; name: string }, jobId?: string | null, tab?: string) => {
+    setOpenReq({ company: { ticker: c.ticker, name: c.name, cik: "" }, jobId: jobId ?? undefined, tab, at: Date.now() });
     setPage("analyze");
   };
   const [compareSet, setCompareSet] = useState<string[]>([]);
@@ -153,7 +166,7 @@ export default function App() {
       const k = e.key.toLowerCase();
       if (k === "k") { e.preventDefault(); setPalette((p) => !p); return; }
       if (tourStep !== null) return;
-      if (k >= "1" && k <= "5" && !e.shiftKey) { e.preventDefault(); go(NAV[Number(k) - 1].id); }
+      if (k >= "1" && k <= "5" && !e.shiftKey) { e.preventDefault(); go(MAIN_NAV[Number(k) - 1]); }
       else if (k === ",") { e.preventDefault(); go("settings"); }
       else if (k === "=" || k === "+") { e.preventDefault(); setTextScale(TEXT_SCALES.find((x) => x > textScale + 0.01) ?? 1.5); }
       else if (k === "-") { e.preventDefault(); setTextScale([...TEXT_SCALES].reverse().find((x) => x < textScale - 0.01) ?? 1); }
@@ -165,11 +178,11 @@ export default function App() {
   }, [ready, tourStep, textScale]);
 
   const commands: Command[] = [
-    ...NAV.map((n, i) => ({ id: "go:" + n.id, label: `Go to ${n.label}`, hint: `${MOD}${i + 1}`, icon: n.icon, run: () => go(n.id) })),
+    ...NAV.map((n) => ({ id: "go:" + n.id, label: `Go to ${n.label}`, hint: MAIN_NAV.includes(n.id) ? `${MOD}${MAIN_NAV.indexOf(n.id) + 1}` : n.id === "settings" ? `${MOD},` : undefined, icon: n.icon, run: () => go(n.id) })),
     { id: "theme", label: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", hint: "Theme: dark / light", icon: theme === "dark" ? "sun" : "moon",
       run: () => changeTheme(theme === "dark" ? "light" : "dark") },
     { id: "check", label: "Check for new filings now", hint: "Portfolio", icon: "refresh",
-      run: () => { api("/api/watchlist/check", { method: "POST" }).then(() => loadWatch()).catch(() => {}); go("portfolio"); } },
+      run: () => { api("/api/watchlist/check", { method: "POST" }).then(() => loadWatch()).catch(() => {}); go("alerts"); } },
     { id: "bigger", label: "Make text larger", hint: `${MOD}+`, icon: "plus", run: () => setTextScale(TEXT_SCALES.find((x) => x > textScale + 0.01) ?? 1.5) },
     { id: "normal", label: "Normal text size", hint: `${MOD}0`, icon: "search", run: () => setTextScale(1) },
     { id: "backup", label: "Back up or restore your portfolio", hint: "Settings", icon: "download", run: () => go("settings") },
@@ -179,12 +192,12 @@ export default function App() {
   const paletteOpen = (c: Company) => openCompany(c);
   const tourNav = tourStep !== null ? TOUR[tourStep].nav : undefined;
   const navButton = (n: (typeof NAV)[number]) => {
-    const i = NAV.findIndex((x) => x.id === n.id);
+    const i = MAIN_NAV.indexOf(n.id);
     return (
       <button key={n.id} className={`nav${page === n.id || (page === "compare" && n.id === "portfolio") ? " on" : ""}${tourNav === n.id ? " tour-hl" : ""}`}
-        onClick={() => setPage(n.id)} aria-current={page === n.id ? "page" : undefined} title={`${n.label} (${MOD}${i + 1})`}>
+        onClick={() => setPage(n.id)} aria-current={page === n.id ? "page" : undefined} title={i >= 0 ? `${n.label} (${MOD}${i + 1})` : n.label}>
         <Icon name={n.icon} /> {n.label}
-        {n.id === "portfolio" && unread > 0 && <span className="count" aria-label={`${unread} new alerts`}>{unread}</span>}
+        {n.id === "alerts" && unread > 0 && <span className="count" aria-label={`${unread} new alerts`}>{unread}</span>}
         {n.id === "settings" && settings && !settings.sec_user_agent_valid && <span className="dot-alert" />}
       </button>
     );
@@ -218,7 +231,7 @@ export default function App() {
           <Icon name="search" size={16} /> <span>Search</span> <kbd>{MOD}K</kbd>
         </button>
         <nav aria-label="Screens">
-          {NAV.filter((n) => n.id !== "settings").map((n) => navButton(n))}
+          {NAV.filter((n) => MAIN_NAV.includes(n.id)).map((n) => navButton(n))}
         </nav>
         {(watch?.items?.length ?? 0) > 0 && (
           <div className="watching" aria-label="Companies you follow">
@@ -240,7 +253,7 @@ export default function App() {
           </div>
         )}
         <div className="sidebar-fill" data-tauri-drag-region />
-        <nav aria-label="Settings" className="nav-bottom">{navButton(NAV.find((n) => n.id === "settings")!)}</nav>
+        <nav aria-label="More" className="nav-bottom">{NAV.filter((n) => BOTTOM_NAV.includes(n.id)).map((n) => navButton(n))}</nav>
         <div className="sidebar-foot">
           <button className="theme-toggle" onClick={() => changeTheme(theme === "dark" ? "light" : "dark")} title="Switch light / dark">
             <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light mode" : "Dark mode"}
@@ -251,13 +264,18 @@ export default function App() {
       <main className="main" aria-label={NAV.find((n) => n.id === page)?.label ?? "Compare"}>
         <div className="drag-region top" data-tauri-drag-region />
         {update?.newer && update.latest !== hiddenUpdate && <UpdateBanner info={update} onDismiss={hideUpdate} />}
+        {page === "today" && <TodayPage open={openCompany} goDiscover={() => setPage("discover")} goPortfolio={() => setPage("portfolio")}
+          goAlerts={() => setPage("alerts")} goSettings={() => setPage("settings")} secOk={!!settings?.sec_user_agent_valid}
+          version={alerts.length * 1000 + (watch?.batch.done ?? 0) + (watch?.items.length ?? 0) * 7} />}
+        {page === "discover" && <DiscoverPage open={openCompany} watched={watched} toggleWatch={toggleWatch} secOk={!!settings?.sec_user_agent_valid} goSettings={() => setPage("settings")} />}
+        {page === "alerts" && <AlertsPage alerts={alerts} reload={loadWatch} open={openCompany} settings={settings} onSettings={setSettings} />}
         {page === "analyze" && <Analyze theme={theme} guide={guide} secOk={!!settings?.sec_user_agent_valid}
           goSettings={() => setPage("settings")} goModels={() => setPage("models")} openGuide={openGuide}
           openReq={openReq} watched={watched} toggleWatch={toggleWatch} portfolio={watch?.items ?? []} startCompare={startCompare} />}
         {page === "compare" && <ComparePage tickers={compareSet} theme={theme} guide={guide} openGuide={openGuide}
           back={() => setPage(compareFrom)} openCompany={openCompany} />}
         {page === "portfolio" && <PortfolioPage watch={watch} alerts={alerts} secOk={!!settings?.sec_user_agent_valid} reload={loadWatch}
-          open={openCompany} goSettings={() => setPage("settings")} startCompare={startCompare} />}
+          open={openCompany} goSettings={() => setPage("settings")} startCompare={startCompare} goAlerts={() => setPage("alerts")} />}
         {page === "models" && <Models />}
         {page === "guide" && <GuidePage guide={guide} target={guideTarget} clearTarget={clearGuideTarget} />}
         {page === "settings" && <SettingsPage settings={settings} onSaved={(s) => setSettings(s)} theme={themePref} setTheme={changeTheme}
@@ -265,6 +283,7 @@ export default function App() {
           update={update} checkUpdate={checkUpdate} reloadWatch={loadWatch} glass={glass} setGlass={setGlass} />}
       </main>
       {tourStep !== null && <Tour step={tourStep} setStep={(n) => { setTourStep(n); const nav = TOUR[n].nav; if (nav) setPage(nav as Page); }} onClose={closeTour} />}
+      {welcome && <Welcome settings={settings} onDone={async () => { setWelcome(false); await loadSettings(); await loadWatch().catch(() => {}); setPage("today"); }} />}
       {palette && <CommandPalette commands={commands} secOk={!!settings?.sec_user_agent_valid} openCompany={paletteOpen} onClose={() => setPalette(false)} />}
     </div>
   );

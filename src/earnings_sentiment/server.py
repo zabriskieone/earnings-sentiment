@@ -32,9 +32,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, changes, charts, compare, config, explain, logos, models, redflags, support, watchlist
+from . import __version__, changes, charts, compare, config, discover, explain, logos, models, news, redflags, support, today, watchlist
 from .analysis import SECTIONS, Analysis, analyze
-from .edgar import FACTS_URL, EdgarClient, EdgarError
+from .edgar import FACTS_URL, EdgarClient, EdgarError, Filing
+from datetime import date
 from .health import METRIC_LABELS
 from .narrative import build_insights, verdict
 from .report import build_html, build_pdf, data_table, kpis, metric_value
@@ -88,8 +89,11 @@ class SettingsIn(BaseModel):
     text_scale: float | None = None
     tour_done: bool | None = None
     glass: str | None = None
+    welcome_done: bool | None = None
+    alert_kinds: list[str] | None = None
 
 
+ALERT_KINDS = ("results", "report", "flag", "news")  # what can raise a Mac notification
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -116,6 +120,8 @@ def get_settings() -> dict:
             "theme": s.get("theme", "system"), "active_model": models.active_model(),
             "text_scale": s.get("text_scale", 1.0), "tour_done": bool(s.get("tour_done", False)),
             "glass": s.get("glass", "frosted"), "last_backup": s.get("last_backup"), "version": __version__,
+            "welcome_done": bool(s.get("welcome_done", False)),
+            "alert_kinds": s.get("alert_kinds", list(ALERT_KINDS)),
             "active_model_name": models.display_name(models.active_model()) if models.active_model() else None,
             "data_dir": str(config.DATA_DIR)}
 
@@ -144,6 +150,10 @@ def put_settings(body: SettingsIn) -> dict:
         changes["tour_done"] = bool(body.tour_done)
     if body.glass in ("off", "frosted", "liquid"):
         changes["glass"] = body.glass
+    if body.welcome_done is not None:
+        changes["welcome_done"] = bool(body.welcome_done)
+    if body.alert_kinds is not None:
+        changes["alert_kinds"] = [k for k in ALERT_KINDS if k in body.alert_kinds]
     models.save_settings(**changes)
     return get_settings()
 
@@ -423,11 +433,27 @@ def _record_history(job: "Job") -> None:
     try:
         entry = clean(snapshot(a) | {"quarters": job.req.quarters, "model_id": job.req.model_id,
                                      "analysed_at": time.time()})
+        before = next((h for h in load_history() if h["ticker"] == entry["ticker"]), None)
+        _flag_alert(before, entry)
         hist = [h for h in load_history() if not (h["ticker"] == entry["ticker"] and h.get("model_id") == entry["model_id"])]
         hist.insert(0, entry)
         _history_path().write_text(json.dumps(hist[:60], indent=1), encoding="utf-8")
     except Exception:
         pass  # history is a convenience; never fail an analysis over it
+
+
+def _flag_alert(before: dict | None, after: dict) -> None:
+    """A followed company's latest analysis shows a red flag it didn't have before: raise a 'flag' alert."""
+    if before is None or not any(i["ticker"] == after["ticker"] for i in watchlist.load()):
+        return
+    old, new = set(before.get("red_flag_names") or []), set(after.get("red_flag_names") or [])
+    added = sorted(new - old)
+    if not added or (before.get("latest") == after.get("latest") and (before.get("red_flags") or 0) >= (after.get("red_flags") or 0)):
+        return
+    watchlist.add_alert({"kind": "flag", "ticker": after["ticker"], "name": after["name"], "form": after.get("form"),
+                         "filed": str(after.get("filed") or "")[:10] or None, "period": after.get("latest"),
+                         "flags": added, "red_flags": after.get("red_flags"), "health": after.get("health"),
+                         "health_change": after.get("health_change")})
 
 
 @app.get("/api/history", dependencies=auth)
@@ -707,21 +733,27 @@ class WatchIn(BaseModel):
     ticker: str
 
 
-@app.get("/api/watchlist", dependencies=auth)
-def get_watchlist() -> dict:
+SNAP_KEYS = ("verdict", "health", "band", "health_change", "tone", "tone_change", "revenue", "revenue_yoy", "eps_yoy",
+             "gross_margin", "fscore", "latest", "period_end", "analysed_at", "quarters", "model_name", "red_flags",
+             "red_flag_names", "insider_buys", "insider_sells", "form", "filed")
+
+
+def _watched() -> list[dict]:
+    """Followed companies, each merged with its latest analysis."""
     hist: dict[str, dict] = {}
     for h in load_history():  # newest first: keep each company's latest analysis
         hist.setdefault(h["ticker"], h)
-    items = []
-    wl = watchlist.load()
-    for i in wl:
+    out = []
+    for i in watchlist.load():
         h = hist.get(i["ticker"]) or {}
-        snap = {k: h.get(k) for k in ("verdict", "health", "band", "health_change", "tone", "tone_change", "revenue",
-                                      "revenue_yoy", "eps_yoy", "gross_margin", "fscore", "latest", "period_end",
-                                      "analysed_at", "quarters", "model_name", "red_flags", "red_flag_names",
-                                      "insider_buys", "insider_sells")}
-        items.append({k: v for k, v in i.items() if k != "seen"} | snap
-                     | {"batch": batch.state.get(i["ticker"])})
+        out.append({k: v for k, v in i.items() if k != "seen"} | {k: h.get(k) for k in SNAP_KEYS})
+    return out
+
+
+@app.get("/api/watchlist", dependencies=auth)
+def get_watchlist() -> dict:
+    wl = watchlist.load()
+    items = [i | {"batch": batch.state.get(i["ticker"])} for i in _watched()]
     # companies are checked when added, too
     last = max([checker.last_run or 0] + [i.get("last_checked") or 0 for i in wl]) or None
     return clean({"items": items, "checking": checker.running, "last_run": last, "error": checker.last_error,
@@ -879,6 +911,109 @@ def read_alerts(body: ReadIn) -> dict:
 def clear_alerts() -> dict:
     watchlist.clear_alerts()
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- today, news, discover
+def _sec() -> EdgarClient:
+    client = _watch_client()
+    if client is None:
+        raise HTTPException(400, "Add your name and e-mail for SEC in Settings first.")
+    return client
+
+
+def _news_model() -> str | None:
+    from .sentiment import finbert_available
+    mid = models.active_model()
+    return mid if mid and mid != "dictionary" and finbert_available(mid) else None
+
+
+_expected_cache: dict[str, tuple[float, dict | None]] = {}
+
+
+def _expected(client: EdgarClient, ticker: str, cik: str) -> dict | None:
+    hit = _expected_cache.get(ticker)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    try:
+        e = news.expected_results(client.filings(cik))
+    except Exception:  # noqa: BLE001
+        e = None
+    _expected_cache[ticker] = (time.time(), e)
+    return e
+
+
+@app.get("/api/today", dependencies=auth)
+def get_today() -> dict:
+    cos = _watched()
+    for c in cos:
+        c["name_short"] = today.short_name(c.get("name") or c["ticker"])
+        c["sentence"] = today.sentence(c)
+    alerts_all = watchlist.alerts()
+    unread = sum(1 for a in alerts_all if not a["read"])
+    dated = [c for c in cos if c.get("filed") and c.get("verdict")]
+    latest = max(dated, key=lambda c: str(c["filed"]), default=None)
+    soon, feed = [], []
+    client = _watch_client()
+    if client is not None:
+        for c in cos:
+            e = _expected(client, c["ticker"], c["cik"])
+            if e:
+                soon.append({"ticker": c["ticker"], "name": c["name_short"]} | e)
+            try:  # news from the filing list we already have; headlines only if already downloaded
+                for n in news.company_news(client, c["cik"], days=45, limit=4, headlines=0):
+                    feed.append({"ticker": c["ticker"], "name": c["name_short"]} | n)
+            except Exception:  # noqa: BLE001
+                pass
+    soon.sort(key=lambda x: x["date"])
+    feed.sort(key=lambda x: x["date"], reverse=True)
+    if client is not None:  # headlines for the few shown (two small SEC requests each the first time, then cached)
+        cache = news._headline_cache(client)
+        ciks = {c["ticker"]: c["cik"] for c in cos}
+        for n in feed[:6]:
+            if n.get("headline") is None:
+                f = Filing("8-K", n["accession"], date.fromisoformat(n["date"]), None, "", "", ciks[n["ticker"]])
+                try:
+                    n["headline"], n["document_url"] = news.headline(client, f, cache)
+                except Exception:  # noqa: BLE001
+                    pass
+        news._save_headlines(client, cache)
+    return clean({"date": time.strftime("%Y-%m-%d"), "headline": today.headline(cos),
+                  "lede": today.lede(cos, unread, latest), "pulse": today.pulse(cos),
+                  "latest": latest, "companies": cos, "unread": unread,
+                  "soon": soon[:6],
+                  "news": feed[:6], "has_identity": client is not None})
+
+
+@app.get("/api/news/{ticker}", dependencies=auth)
+def company_news(ticker: str, days: int = Query(365, ge=30, le=1100), tone: bool = True) -> dict:
+    client = _sec()
+    try:
+        co = client.lookup(ticker)
+    except EdgarError as exc:
+        raise HTTPException(404, str(exc))
+    items = news.company_news(client, co.cik, days=days, limit=40, headlines=12,
+                              tone_model=_news_model(), score=8 if tone else 0)
+    toned = [i for i in items if i["results"] and i["tone"] is not None]
+    return clean({"ticker": co.ticker, "name": co.name, "items": items,
+                  "expected": news.expected_results(client.filings(co.cik)),
+                  "results_tone": [{"date": i["date"], "tone": i["tone"]} for i in reversed(toned[:4])],
+                  "method": "AI model" if _news_model() else "word list"})
+
+
+@app.get("/api/discover/leaders", dependencies=auth)
+def discover_leaders(metric: str = Query("growth", pattern="^(growth|margin|profit)$"),
+                     universe: str = Query("large", pattern="^(large|all)$"), limit: int = Query(25, le=100)) -> dict:
+    return clean(discover.leaders(_sec(), metric, universe, limit))
+
+
+@app.get("/api/discover/just-filed", dependencies=auth)
+def discover_just_filed(universe: str = Query("large", pattern="^(large|all)$")) -> list[dict]:
+    return clean(discover.just_filed(_sec(), universe))
+
+
+@app.get("/api/discover/week", dependencies=auth)
+def discover_week(universe: str = Query("large", pattern="^(large|all)$")) -> list[dict]:
+    return clean(discover.expected_week(_sec(), universe=universe))
 
 
 # --------------------------------------------------------------------------- compare companies

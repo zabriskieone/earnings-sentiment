@@ -37,6 +37,19 @@ every quarterly result a company files with the US SEC and shows:
   and the Portfolio table: earnings manipulation (Beneish M-Score), financial distress
   (Altman Z″, no share price needed) and earnings quality (accruals), each showing
   what drives it. Not applied to banks and insurers.
+* **Today** *(0.8)*: the app now opens on a plain-English summary of the companies you
+  follow ("Two of your four companies are improving"), one sentence on the latest result,
+  who is expected to report next, and their latest announcements.
+* **Discover** *(0.8)*: rankings across every company that files with the SEC (fastest
+  revenue growth, biggest margin gains, profit growth), who is expected to report this
+  week, and what was just filed, straight from the SEC's own data.
+* **Company news** *(0.8)*: a News tab on every company with its 8-K announcements
+  (results, leadership changes, deals, debt, restatements) in plain English, each press
+  release's headline and its tone.
+* **Alerts inbox** *(0.8)*: results, new reports, new red flags and company news in one
+  place, with a choice of which ones also pop up as Mac notifications.
+* **Welcome** *(0.8)*: first launch asks for your SEC identity and a few companies to
+  follow, then analyses them in the background.
 * **Insider trades** *(0.6)*: what directors and officers bought and sold in the
   last 12 months (SEC Form 4). Open-market purchases come first; planned 10b5-1 sales
   are marked; grants and tax withholding are only counted.
@@ -47,13 +60,13 @@ every quarterly result a company files with the US SEC and shows:
   version is out, one-click **backup and restore** of your portfolio and settings, and
   **Copy diagnostics** (with your name and e-mail removed) for when something needs fixing.
 * **Keyboard and accessibility** *(0.5)*: press **⌘K** to jump to any company or
-  screen, **⌘1–5** to switch screens, **⌘+ / ⌘−** or Settings → Text size for larger text,
+  screen, **⌘1–5** for Today, Discover, Analyze, Portfolio and Alerts, **⌘+ / ⌘−** or Settings → Text size for larger text,
   visible keyboard focus, and labels for VoiceOver.
 
 Search **any company that files 10-Q/10-K reports with the SEC**, then press
 *Analyse*. Every figure links back to the filing it came from.
 
-![EarningsPulse Mac app](docs/images/app-overview-dark.png)
+![EarningsPulse Today screen](docs/images/app-today-light.png)
 
 > **Disclaimer**: a hobby research tool. Automated text and ratio analysis of
 > public filings is not investment advice. Verify figures against the linked
@@ -210,11 +223,25 @@ was read when it came out.
 
 ## What's inside
 
-Pick a company, how many quarters and a tone model:
+**Today** opens first: how the companies you follow are doing, the latest result in one
+sentence, who reports next and what they've announced.
+
+![Today, dark mode](docs/images/app-today-dark.png)
+
+**Discover** ranks every company that files with the SEC by revenue growth, gross-margin
+change or profit growth, and shows who is expected to report this week and what was just filed.
+
+![Discover](docs/images/app-discover.png)
+
+**Alerts** collects results, new reports, new red flags and company announcements:
+
+![Alerts inbox](docs/images/app-alerts.png)
+
+Pick a company, how many quarters and a tone model for the full deep dive:
 
 ![Analyze screen](docs/images/app-analyze-light.png)
 
-Every dashboard has six tabs. Light and dark mode follow your Mac, or switch with the button at the bottom of the sidebar.
+Every dashboard has the tabs below. Light and dark mode follow your Mac, or switch with the button at the bottom of the sidebar.
 
 ![Health tab in light mode](docs/images/app-health-light.png)
 
@@ -226,6 +253,7 @@ Every dashboard has six tabs. Light and dark mode follow your Mac, or switch wit
 | **Changes** *(Mac app)* | New, reworded and dropped sentences in the MD&A or risk factors vs a year ago or last quarter, with word-level highlights |
 | **Health** | Pillar scores, health trend, Piotroski F-Score with every signal, red flags (Beneish, Altman Z″, accruals) |
 | **Insiders** *(Mac app)* | Insider purchases and sales from Form 4, last 12 months, purchases first |
+| **News** *(Mac app)* | The company's 8-K announcements in plain English, press-release headlines and tone, and when it's expected to report next |
 | **Guide** | A primer for beginners, every chart explained, and a searchable glossary |
 | **Sources & method** | Links to every filing used and a method summary |
 
@@ -241,8 +269,12 @@ Every dashboard has six tabs. Light and dark mode follow your Mac, or switch wit
 
 ![Insider trades](docs/images/app-insiders.png)
 
+**News**: every 8-K announcement of the last year, titled in plain English from the items the company declared.
+
+![Company news](docs/images/app-news.png)
+
 **Portfolio** lists every company you follow with its latest verdict, health, tone, revenue
-growth, margins, F-Score and red flags, and alerts you when one files new results.
+growth, margins, F-Score and red flags.
 
 ![Portfolio](docs/images/app-portfolio.png)
 
@@ -252,7 +284,11 @@ Tick two or three rows to **Compare** them, lined up by calendar quarter:
 
 ![Compare charts](docs/images/app-compare-charts.png)
 
-A short **tour** introduces each screen on first launch (replay it any time from Settings):
+On first launch a **Welcome** screen asks for your SEC identity and a few companies to follow:
+
+![Welcome](docs/images/app-welcome.png)
+
+A short **tour** introduces each screen (replay it any time from Settings or ⌘K):
 
 ![First-run tour](docs/images/app-tour.png)
 

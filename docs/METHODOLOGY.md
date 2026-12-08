@@ -17,6 +17,9 @@ produced, with references so each step can be checked. The goal is
 | Filing history | `https://data.sec.gov/submissions/CIK##########.json` | 10-Q, 10-K, 8-K; older pages read when needed |
 | Financial statements | `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json` | XBRL facts as tagged by the company |
 | Narrative text | The 10-Q / 10-K primary document, and Exhibit 99.1 of the Item 2.02 8-K | Downloaded from `www.sec.gov/Archives` |
+| Company announcements | 8-K filings in the filing history (their declared items) and Exhibit 99 press releases | News tab, Today, Alerts (since 0.8) |
+| Cross-company figures | `https://data.sec.gov/api/xbrl/frames/us-gaap/<tag>/USD/CY####Q#.json` | Discover rankings: one value per company per calendar quarter (since 0.8) |
+| Latest filings | `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent` (Atom) and the daily form indexes under `www.sec.gov/Archives/edgar/daily-index/` | Discover "Just filed" and "Expected this week" (since 0.8) |
 | Company logos (display only) | `https://financialmodelingprep.com/image-stock/<TICKER>.png` | Only the ticker is sent; cached in `data/cache/logos`; monogram fallback. Logos are trademarks of their owners |
 
 SEC API documentation: <https://www.sec.gov/search-filings/edgar-application-programming-interfaces>.
@@ -354,6 +357,57 @@ word list when no model is installed) and compared with the previous earnings
 release. "Up" or "down" means a change of more than 0.05 on the −1 to +1 scale.
 The full analysis follows when the 10-Q or 10-K is filed. Exhibits are found by
 name, or by the document type (EX-99.1) declared in the SEC filing index.
+
+### 6.6 Company news (News tab, Today, Alerts; since 0.8)
+
+Companies must file a Form 8-K within four business days of major events, and
+each 8-K declares which "items" it covers (Form 8-K, General Instructions B.1 and
+the item list: <https://www.sec.gov/files/form8-k.pdf>). EarningsPulse reads the
+items from the SEC filing list, names each announcement after its most
+consequential item in plain English (for example 2.02 "Results announced", 5.02
+"Director or officer change", 4.02 "Past financial statements can't be relied on"),
+and marks as **important** the items that usually matter most to investors:
+bankruptcy (1.03), cybersecurity incidents (1.05), accelerated debt (2.04),
+restructuring (2.05), impairments (2.06), delisting notices (3.01), auditor
+changes (4.01), non-reliance on past statements (4.02) and changes in control
+(5.01). Item 9.01 (exhibits) is never shown on its own. When an 8-K carries a
+press release (Exhibit 99), its first title-like line is shown as the headline
+and, for the newest few, its tone is scored like the earnings release in 6.5.
+This is the companies' own disclosure, not media coverage.
+
+Since 0.8, the filing check raises a **news** alert for each new 8-K that isn't a
+results release, and a **red flag** alert when a followed company's new
+analysis shows a red flag (6.3) it didn't have in the previous one.
+
+### 6.7 Expected report dates (since 0.8)
+
+Companies keep a steady reporting calendar. The next results date is estimated
+as the date of the matching results 8-K (Item 2.02) a year earlier plus 364
+days, which keeps the same weekday. Without results 8-Ks, 10-Q/10-K filing
+dates are used instead. Dates are always labelled "expected" and can move by a
+few days. Discover's "Expected this week" uses the SEC daily form index for the
+same weekdays a year earlier: large companies that filed a 10-Q or 10-K then are
+listed as likely to report.
+
+### 6.8 Discover rankings (since 0.8)
+
+Rankings use the SEC's XBRL frames API, which returns one reported value per
+company for a calendar period (the fact that best fits the calendar quarter).
+The latest quarter used is the most recent calendar quarter that ended at least
+50 days ago, so most 10-Qs (due 40–45 days after the quarter) are in.
+Revenue is the largest of the common revenue tags a company reported
+(RevenueFromContractWithCustomerExcludingAssessedTax, Revenues, SalesRevenueNet,
+RevenuesNetOfInterestExpense).
+
+| Ranking | Measure | Filters |
+|---|---|---|
+| Growth | Revenue vs the same calendar quarter a year earlier | Year-ago revenue at least $50M |
+| Margins | Gross profit ÷ revenue, change in percentage points | Companies that tag GrossProfit; margins between −100% and 100% |
+| Profit | Net income vs a year earlier | Profitable in both quarters; year-ago profit at least $10M and 2% of revenue |
+
+**Large companies** are the 500 with the most revenue in the latest quarter.
+S&P 500 membership is S&P Dow Jones Indices' own data with no free official
+list, so a size rule anyone can check is used instead.
 
 ---
 

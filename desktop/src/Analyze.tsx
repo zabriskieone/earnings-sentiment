@@ -1,3 +1,4 @@
+import { NewsTab } from "./Front";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, openExternal, revealFile, isTauri, getEngine, type Company, type Guide, type HistoryItem, type WatchItem, type JobStatus, type ModelsResponse, type Result } from "./api";
 import { ChartCard, CompanyLogo, Icon, Sparkline } from "./components";
@@ -5,7 +6,7 @@ import ChangesTab from "./Changes";
 import RedFlagsCard from "./RedFlags";
 import InsidersTab from "./Insiders";
 
-export type OpenRequest = { company: Company; jobId?: string; at: number };
+export type OpenRequest = { company: Company; jobId?: string; tab?: string; at: number };
 
 type Props = {
   theme: "light" | "dark"; guide: Guide | null; secOk: boolean;
@@ -18,7 +19,7 @@ const QUARTER_OPTIONS = [
   { n: 4, hint: "1 year" }, { n: 6, hint: "1.5 years" }, { n: 8, hint: "2 years" }, { n: 10, hint: "2.5 years" }, { n: 12, hint: "3 years" },
 ];
 
-const TABS = ["Overview", "Financials", "Sentiment", "Changes", "Health", "Insiders", "Sources"] as const;
+const TABS = ["Overview", "Financials", "Sentiment", "Changes", "Health", "Insiders", "News", "Sources"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function Analyze({ theme, guide, secOk, goSettings, goModels, openGuide, openReq, watched, toggleWatch, portfolio, startCompare }: Props) {
@@ -68,18 +69,19 @@ export default function Analyze({ theme, guide, secOk, goSettings, goModels, ope
     if (!openReq || handledReq.current === openReq.at) return;
     handledReq.current = openReq.at;
     const prev = history.find((h) => h.ticker === openReq.company.ticker);
-    run({ company: openReq.company, quarters: prev?.quarters ?? quarters, model: prev?.model_id ?? "active", jobId: openReq.jobId });
+    const tab = TABS.includes(openReq.tab as Tab) ? (openReq.tab as Tab) : undefined;
+    run({ company: openReq.company, quarters: prev?.quarters ?? quarters, model: prev?.model_id ?? "active", jobId: openReq.jobId, tab });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openReq]);
 
-  async function run(over?: { company: Company; quarters: number; model: string; jobId?: string }) {
+  async function run(over?: { company: Company; quarters: number; model: string; jobId?: string; tab?: Tab }) {
     const company = over?.company ?? picked;
     const q = over?.quarters ?? quarters;
     const model = over?.model ?? modelChoice;
     if (!company) return;
     if (over) { setPicked(over.company); setQuery(over.company.ticker); setQuarters(q); setModelChoice(model); }
     setError("");
-    setTab("Overview");
+    setTab(over?.tab ?? "Overview");
     try {
       const body = { ticker: company.ticker, quarters: q, model_id: model === "active" ? null : model };
       let job_id = over?.jobId;
@@ -489,6 +491,8 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
       )}
 
       {tab === "Insiders" && <InsidersTab data={r.insiders} openGuide={openGuide} />}
+
+      {tab === "News" && <NewsTab ticker={r.company.ticker} />}
 
       {tab === "Sources" && (
         <div className="card">

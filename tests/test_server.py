@@ -188,3 +188,59 @@ def test_compare_needs_two_or_three_companies(client, monkeypatch):
     assert client.post("/api/compare", json={"tickers": ["AAPL"]}, headers=H).status_code == 400
     assert client.post("/api/compare", json={"tickers": ["A", "B", "C", "D"]}, headers=H).status_code == 400
     assert client.get("/api/compare/nope", headers=H).status_code == 404
+
+
+# ---------------------------------------------------------------- v0.8: welcome, Today, Discover, red-flag alerts
+def test_welcome_and_alert_kind_settings(client):
+    s = client.get("/api/settings", headers=H).json()
+    assert s["welcome_done"] is False and s["alert_kinds"] == ["results", "report", "flag", "news"]
+    s = client.put("/api/settings", json={"welcome_done": True, "alert_kinds": ["news", "bogus", "results"]}, headers=H).json()
+    assert s["welcome_done"] is True and s["alert_kinds"] == ["results", "news"]  # unknown kinds dropped, stable order
+
+
+def _seed(tmp_path):
+    import json
+    (tmp_path / "watchlist.json").write_text(json.dumps([
+        {"ticker": "NVDA", "name": "NVIDIA CORP", "cik": "0001045810", "seen": []},
+        {"ticker": "AAPL", "name": "Apple Inc.", "cik": "0000320193", "seen": []}]))
+    (tmp_path / "history.json").write_text(json.dumps([
+        {"ticker": "NVDA", "name": "NVIDIA CORP", "verdict": "Stable / mixed", "health": 85, "health_change": -10,
+         "revenue_yoy": 1.059, "red_flags": 2, "red_flag_names": ["Beneish M-Score", "Accruals"], "tone": 0.18,
+         "form": "10-Q", "filed": "2026-08-26", "latest": "FY2027 Q2"},
+        {"ticker": "AAPL", "name": "Apple Inc.", "verdict": "Improving", "health": 81, "health_change": 7,
+         "revenue_yoy": 0.117, "red_flags": 0, "red_flag_names": [], "tone": 0.28,
+         "form": "10-K", "filed": "2026-11-03", "latest": "FY2026 Q4"}]))
+
+
+def test_today_summarises_followed_companies_offline(client, tmp_path):
+    _seed(tmp_path)
+    d = client.get("/api/today", headers=H).json()
+    assert d["headline"] == "One of your two companies is improving."
+    assert d["pulse"]["average_health"] == 83 and d["pulse"]["red_flags"] == 2
+    assert d["latest"]["ticker"] == "AAPL" and d["latest"]["name_short"] == "Apple"
+    nv = next(c for c in d["companies"] if c["ticker"] == "NVDA")
+    assert nv["sentence"] == "Sales up 106% in a year, but health slipped 10 points and it has two red flags."
+    assert d["soon"] == [] and d["news"] == [] and d["has_identity"] is False  # no SEC identity: nothing fetched
+
+
+def test_discover_and_news_need_sec_identity(client):
+    for url in ("/api/discover/leaders", "/api/discover/just-filed", "/api/discover/week", "/api/news/AAPL"):
+        r = client.get(url, headers=H)
+        assert r.status_code == 400 and "SEC" in r.json()["detail"], url
+    assert client.get("/api/discover/leaders?metric=bogus", headers=H).status_code == 422
+
+
+def test_new_red_flag_on_a_followed_company_raises_an_alert(client, tmp_path):
+    from earnings_sentiment import watchlist
+    _seed(tmp_path)
+    before = {"ticker": "AAPL", "name": "Apple Inc.", "latest": "FY2026 Q3", "red_flags": 0, "red_flag_names": []}
+    after = {"ticker": "AAPL", "name": "Apple Inc.", "latest": "FY2026 Q4", "red_flags": 1, "red_flag_names": ["Accruals"],
+             "health": 80, "health_change": -2, "form": "10-K", "filed": "2026-11-03"}
+    server._flag_alert(before, after)
+    a = watchlist.alerts()
+    assert len(a) == 1 and a[0]["kind"] == "flag" and a[0]["flags"] == ["Accruals"] and a[0]["period"] == "FY2026 Q4"
+    server._flag_alert(after, after)  # same flags again: no second alert
+    server._flag_alert(None, after)   # first analysis ever: no "new" flag to report
+    after_unwatched = after | {"ticker": "TSLA"}
+    server._flag_alert(before | {"ticker": "TSLA"}, after_unwatched)  # not followed: no alert
+    assert len(watchlist.alerts()) == 1

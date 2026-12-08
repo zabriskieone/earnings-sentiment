@@ -9,7 +9,7 @@ export const MOD = IS_MAC ? "⌘" : "Ctrl+";
 
 export const SHORTCUTS: [string, string][] = [
   [`${MOD}K`, "Search companies and commands"],
-  [`${MOD}1 … ${MOD}5`, "Analyze, Portfolio, Models, Guide, Settings"],
+  [`${MOD}1 … ${MOD}5`, "Today, Discover, Analyze, Portfolio, Alerts"],
   [`${MOD},`, "Settings"],
   [`${MOD}+  /  ${MOD}−  /  ${MOD}0`, "Larger, smaller, normal text"],
   ["Esc", "Close a dialog"],
@@ -36,15 +36,15 @@ export type TourStep = { title: string; body: string; nav?: string; icon: string
 
 export const TOUR: TourStep[] = [
   { icon: "spark", title: "Welcome to EarningsPulse",
-    body: "It reads the quarterly reports US companies file with the SEC and turns them into two things: how management's tone is changing, and how healthy the business looks. Everything runs on this Mac." },
-  { icon: "settings", nav: "settings", title: "First, tell the SEC who you are",
-    body: "The SEC asks every app that downloads filings for a name and e-mail. Enter yours in Settings; it is sent only to sec.gov." },
-  { icon: "analyze", nav: "analyze", title: "Analyze any company",
-    body: "Search by ticker or name. The first analysis of a company takes about a minute while filings download; after that it opens in seconds. The tabs cover health, tone, and what changed in the text since last quarter." },
-  { icon: "star", nav: "portfolio", title: "Follow your portfolio",
-    body: "Add the companies you own. While the app is open it checks the SEC every 30 minutes, notifies you when results or a new report come out, and analyses new reports automatically. Tick 2–3 rows to compare them side by side." },
-  { icon: "models", nav: "models", title: "Optional: an AI tone model",
-    body: "Tone works out of the box with a finance word list. For sharper results, download one of the small AI models on the Models screen (about 70–250 MB, runs offline)." },
+    body: "It reads the reports US companies file with the SEC and turns them into three readings: how management's tone is changing, how healthy the business looks, and any red flags. Everything runs on this Mac." },
+  { icon: "pulse", nav: "today", title: "Today: your companies at a glance",
+    body: "A plain-English summary of the companies you follow: who's improving, the latest result in one sentence, who reports next, and their latest announcements." },
+  { icon: "compass", nav: "discover", title: "Discover companies",
+    body: "Rankings across every company that files with the SEC (fastest growth, biggest margin gains, profit growth), who is expected to report this week, and what was just filed." },
+  { icon: "analyze", nav: "analyze", title: "Deep-dive any company",
+    body: "Search by ticker or name. The tabs cover financials, tone, what changed in the text, health and red flags, insider trades, and the company's news. The first analysis takes about a minute; after that it opens in seconds." },
+  { icon: "bell", nav: "alerts", title: "Alerts",
+    body: "While the app is open it checks the SEC every 30 minutes. New results, reports, red flags and announcements land in Alerts, and as Mac notifications if you want them." },
   { icon: "guide", nav: "guide", title: "Stuck? Open the Guide",
     body: `Every chart has a "How to read this" link, and the Guide explains each measure in plain English. Press ${MOD}K any time to jump to a company or a screen.` },
 ];

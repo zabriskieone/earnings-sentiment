@@ -37,7 +37,7 @@ def test_adding_remembers_existing_filings_without_alerting():
     c = FakeClient()
     item = watchlist.add(c, "aapl")
     assert item["ticker"] == "AAPL" and item["last_filing"]["form"] == "10-Q"
-    assert set(item["seen"]) == {"0001-1", "0001-2"}  # the non-earnings 8-K is ignored
+    assert set(item["seen"]) == {"0001-1", "0001-2", "0001-3"}  # news 8-Ks are remembered too
     assert watchlist.check(c) == [] and watchlist.alerts() == []
 
 
@@ -85,3 +85,30 @@ def test_results_alert_carries_early_press_tone_and_survives_errors():
         raise RuntimeError("model missing")
     new = watchlist.check(c, on_results=boom)
     assert len(new) == 1 and new[0]["press_tone"] is None  # the alert still arrives
+
+
+def test_other_8ks_are_news_alerts_with_plain_titles():
+    c = FakeClient()
+    watchlist.add(c, "AAPL")
+    today = date.today().isoformat()
+    c.rows = [("8-K", "0001-5", today, "", "n.htm", "5.02,9.01")] + c.rows
+    new = watchlist.check(c, on_results=lambda item, f: pytest.fail("news is not a results release"))
+    assert len(new) == 1 and new[0]["kind"] == "news"
+    assert new[0]["title"] == "Director or officer change" and new[0]["items"] == [{"code": "5.02", "label": "Director or officer change"}]
+    assert watchlist.load()[0]["last_filing"]["form"] == "10-Q"  # news doesn't replace the latest report
+
+
+def test_upgrade_from_07_does_not_flood_old_news():
+    c = FakeClient()
+    item = watchlist.add(c, "AAPL")
+    item["seen"], item["news_v8"] = ["0001-1", "0001-2"], False  # how 0.7 stored it: no news 8-Ks
+    watchlist._save_item(item)
+    assert watchlist.check(c) == []
+    assert "0001-3" in watchlist.load()[0]["seen"] and watchlist.load()[0]["news_v8"] is True
+
+
+def test_add_alert_puts_newest_first():
+    watchlist.add_alert({"kind": "flag", "ticker": "AAPL"})
+    watchlist.add_alert({"kind": "flag", "ticker": "MSFT"})
+    a = watchlist.alerts()
+    assert [x["ticker"] for x in a] == ["MSFT", "AAPL"] and not a[0]["read"] and a[0]["id"]

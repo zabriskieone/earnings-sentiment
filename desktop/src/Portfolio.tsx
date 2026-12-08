@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { alertText, api, openExternal, type Alert, type Company, type WatchItem, type WatchResponse } from "./api";
+import { api, openExternal, type Alert, type Company, type WatchItem, type WatchResponse } from "./api";
 import { CompanyLogo, Icon } from "./components";
 
 // Portfolio: the companies you follow, side by side, plus new-filing alerts.
 
 type Props = {
   watch: WatchResponse | null; alerts: Alert[]; secOk: boolean; reload: () => Promise<void>;
-  open: (c: { ticker: string; name: string }, jobId?: string | null) => void; goSettings: () => void;
+  open: (c: { ticker: string; name: string }, jobId?: string | null) => void; goSettings: () => void; goAlerts: () => void;
   startCompare: (tickers: string[]) => void;
 };
 
@@ -44,7 +44,7 @@ const pct = (v: number | null, signed = true) => (v == null ? "–" : `${signed 
 const signed = (v: number | null, d = 2) => (v == null ? "" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`);
 const isStale = (i: WatchItem) => !i.analysed_at || (i.last_filing?.kind === "report" && !!i.period_end && i.last_filing.period != null && i.last_filing.period > i.period_end);
 
-export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSettings, startCompare }: Props) {
+export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSettings, startCompare, goAlerts }: Props) {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Company[]>([]);
   const [paste, setPaste] = useState<string | null>(null);
@@ -287,39 +287,9 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
           Each company keeps the quarters and model of its last analysis.</p>}
       </div>
 
-      <div className="card alerts">
-        <div className="card-head"><h3><Icon name="bell" size={16} /> Alerts</h3>
-          {alerts.some((a) => !a.read) && <button className="link-btn small" onClick={() => api("/api/alerts/read", { method: "POST", body: "{}" }).then(reload)}>Mark all read</button>}
-        </div>
-        {alerts.length === 0 ? (
-          <p className="muted small">New filings from your companies appear here and as a Mac notification. Results usually come 4–6 weeks after a
-            quarter ends; the 10-Q or 10-K follows the earnings release, often the same day or a few days later.</p>
-        ) : (
-          <ul className="alert-list">
-            {alerts.slice(0, 20).map((a) => (
-              <li key={a.id} className={a.read ? "" : "unread"}>
-                <span className={`a-dot ${a.kind}`} />
-                <div>
-                  <p>{alertText(a)}</p>
-                  <div className="a-actions">
-                    <span className="muted small">{ago(a.created_at)}</span>
-                    {a.kind === "report" && (a.job_status === "running" ? <span className="muted small">Analysing…</span> : (
-                      <button className="link-btn small" onClick={() => {
-                        api("/api/alerts/read", { method: "POST", body: JSON.stringify({ id: a.id }) }).then(reload);
-                        open(a, a.job_status === "done" ? a.job_id : null);
-                      }}>{a.job_status === "done" ? "Analysis ready, open" : "Analyse"}</button>))}
-                    {a.kind === "results" && a.press_tone?.direction && (
-                      <span className={`pill ${a.press_tone.direction === "up" ? "up" : a.press_tone.direction === "down" ? "down" : ""}`}>
-                        {a.press_tone.direction === "up" ? "▲" : a.press_tone.direction === "down" ? "▼" : "●"} Tone vs last release</span>)}
-                    {a.kind === "results" && a.press_tone?.url && <button className="link-btn small" onClick={() => openExternal(a.press_tone!.url)}>Press release <Icon name="external" size={11} /></button>}
-                    {a.kind === "results" && <span className="muted small">Full analysis when the 10-Q/10-K is filed</span>}
-                    <button className="link-btn small" onClick={() => openExternal(a.url)}>Filing <Icon name="external" size={11} /></button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="card row between-x">
+        <span><Icon name="bell" size={16} /> <b>Alerts</b> <span className="muted small">{alerts.filter((a) => !a.read).length ? `${alerts.filter((a) => !a.read).length} unread · ` : ""}new results, reports, red flags and company news now have their own screen.</span></span>
+        <button className="btn small" onClick={goAlerts}>Open Alerts</button>
       </div>
     </div>
   );

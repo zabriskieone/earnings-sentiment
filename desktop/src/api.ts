@@ -150,6 +150,8 @@ export type Settings = {
   active_model_name: string | null;
   version: string;
   last_backup: number | null;
+  welcome_done: boolean;
+  alert_kinds: AlertKind[];
 };
 
 export type UpdateInfo = {
@@ -288,7 +290,12 @@ export type HistoryItem = {
 export type Storage = { data_dir: string; sizes: { filings: number; models: number; summaries: number; logs: number } };
 
 // ---- watchlist & alerts
-export type FilingInfo = { form: string; accession: string; filed: string; period: string | null; url: string; kind: "report" | "results" };
+export type AlertKind = "results" | "report" | "flag" | "news";
+export type ItemLabel = { code: string; label: string };
+export type FilingInfo = {
+  form: string; accession: string; filed: string; period: string | null; url: string; kind: AlertKind;
+  title?: string; items?: ItemLabel[]; important?: boolean; index_url?: string;
+};
 
 export type BatchState = { status: "queued" | "running" | "done" | "error"; job_id?: string; error?: string };
 
@@ -299,6 +306,7 @@ export type WatchItem = {
   gross_margin: number | null; fscore: number | null; latest: string | null; period_end: string | null;
   analysed_at: number | null; quarters: number | null; model_name: string | null; batch: BatchState | null;
   red_flags: number | null; red_flag_names: string[] | null; insider_buys: number | null; insider_sells: number | null;
+  form?: string | null; filed?: string | null;
 };
 
 export type BatchSummary = { queued: number; running: number; done: number; errors: number };
@@ -310,6 +318,7 @@ export type WatchResponse = {
 export type Alert = FilingInfo & {
   id: string; ticker: string; name: string; created_at: number; read: boolean;
   job_id: string | null; job_status: "running" | "done" | "error" | null;
+  flags?: string[]; red_flags?: number | null; health?: number | null; health_change?: number | null;
   press_tone?: { tone: number; previous: number | null; previous_date: string | null; change: number | null;
     direction: "up" | "down" | "flat" | null; method: string; url: string; n_sentences: number } | null;
 };
@@ -340,10 +349,66 @@ export async function notify(title: string, body: string) {
   }
 }
 
+const SUFFIXES = new Set(["inc", "inc.", "corp", "corp.", "corporation", "co", "co.", "company", "ltd", "ltd.", "plc", "llc", "holdings", "group", "the", "/de/", "/de"]);
+const ACRONYMS = new Set(["NVIDIA", "IBM", "AMD", "AT&T", "3M", "UPS", "HP", "CVS", "PNC", "KLA"]);
+/** "NVIDIA CORP" -> "NVIDIA", "COCA COLA CO" -> "Coca Cola", "Apple Inc." -> "Apple". */
+export function shortName(name: string): string {
+  const w = name.replace(/\s*\/\s*[A-Za-z]{2,3}\s*\/?\s*$/, "").replace(/,/g, " ").split(/\s+/).filter(Boolean);
+  while (w.length > 1 && SUFFIXES.has(w[w.length - 1].toLowerCase())) w.pop();
+  const out = w.join(" ");
+  if (out === out.toUpperCase() && out.length > 4) return w.map((x) => (ACRONYMS.has(x) ? x : x[0] + x.slice(1).toLowerCase())).join(" ");
+  return out || name;
+}
+
 export function alertText(a: Alert): string {
-  return a.kind === "results"
-    ? `${a.name} released quarterly results (8-K, ${a.filed}).` + (a.press_tone ? " " + pressToneText(a.press_tone) : "")
-    : `${a.name} filed its ${a.form === "10-K" ? "annual report (10-K)" : "quarterly report (10-Q)"} on ${a.filed}.`;
+  const n = shortName(a.name), d = a.filed ? shortDate(a.filed) : "";
+  if (a.kind === "results")
+    return `${n} released quarterly results on ${d} (8-K).` + (a.press_tone ? " " + pressToneText(a.press_tone) : "");
+  if (a.kind === "news")
+    return `${n} filed an 8-K on ${d}: ${(a.title || "company announcement").toLowerCase()}.` +
+      ((a.items?.length ?? 0) > 1 ? ` It also covers: ${a.items!.slice(1).map((i) => i.label.toLowerCase()).join(", ")}.` : "");
+  if (a.kind === "flag")
+    return `${n}'s latest analysis${a.period ? ` (${a.period})` : ""} raised ${a.flags?.length === 1 ? "a new red flag" : "new red flags"}: ${(a.flags ?? []).join(", ")}.`;
+  return `${n} filed its ${a.form === "10-K" ? "annual report (10-K)" : "quarterly report (10-Q)"} on ${d}.`;
+}
+
+/** Short title for an alert, e.g. "Results are out", "Director or officer change". */
+export function alertTitle(a: Alert): string {
+  if (a.kind === "results") return "Results are out";
+  if (a.kind === "news") return a.title || "Company announcement";
+  if (a.kind === "flag") return a.flags?.length === 1 ? "A new red flag" : "New red flags";
+  return a.job_status === "done" ? `${a.form === "10-K" ? "Annual" : "Quarterly"} report analysed` : `New ${a.form === "10-K" ? "annual" : "quarterly"} report`;
+}
+
+export const ALERT_KIND_LABEL: Record<AlertKind, string> = { results: "Results", report: "Reports", flag: "Red flags", news: "News" };
+
+// ---- today, news, discover (v0.8)
+export type TodayCompany = WatchItem & { name_short: string; sentence: string | null };
+export type Expected = { date: string; basis: string; from: string; confidence: "high" | "medium" | "low" };
+export type NewsItem = {
+  date: string; accession: string; url: string; title: string; main_item: string | null; items: ItemLabel[];
+  important: boolean; results: boolean; headline: string | null; document_url: string | null; tone: number | null;
+};
+export type TodayResponse = {
+  date: string; headline: string | null; lede: string; unread: number; has_identity: boolean;
+  pulse: { average_health: number | null; improving: number; steady: number; worse: number; red_flags: number; flagged_companies: number; companies: number; analysed: number };
+  latest: TodayCompany | null; companies: TodayCompany[];
+  soon: ({ ticker: string; name: string } & Expected)[];
+  news: ({ ticker: string; name: string } & NewsItem)[];
+};
+export type NewsResponse = {
+  ticker: string; name: string; items: NewsItem[]; expected: Expected | null;
+  results_tone: { date: string; tone: number }[]; method: string;
+};
+export type LeaderItem = { rank: number; cik: string; ticker: string; name: string; value: number; revenue?: number; margin?: number; net_income?: number };
+export type LeadersResponse = { metric: "growth" | "margin" | "profit"; label: string; universe: "large" | "all"; period: string; compared_with: string; companies_ranked: number; items: LeaderItem[] };
+export type JustFiled = { ticker: string | null; name: string; form: string; kind: string; time: string | null; url: string | null; cik: string; items?: ItemLabel[] };
+export type WeekDay = { date: string; weekday: string; companies: { ticker: string; name: string; form: string; last_year: string }[] };
+
+/** "8 Dec" / "Thu 10 Dec" from an ISO date, in the user's locale order. */
+export function shortDate(iso: string, weekday = false): string {
+  const d = new Date(iso.slice(0, 10) + "T12:00:00");
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(weekday ? { weekday: "short" } : {}) });
 }
 
 // ---- compare

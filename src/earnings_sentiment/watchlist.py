@@ -3,7 +3,9 @@
 The desktop engine checks while the app is open (on launch, then every 30
 minutes). A new 10-Q/10-K is a "report" event and is analysed automatically;
 a new earnings 8-K (Item 2.02) is a "results" event: the press release is out,
-and the full analysis follows when the 10-Q/10-K is filed.
+and the full analysis follows when the 10-Q/10-K is filed. Any other 8-K is a
+"news" event (a leadership change, a deal, new debt...). A new red flag after
+an analysis is a "flag" event (added by the server).
 
 Everything is stored locally in the data folder (watchlist.json, alerts.json).
 """
@@ -19,6 +21,7 @@ from typing import Callable
 
 from . import config
 from .edgar import SUBMISSIONS_URL, EdgarClient, Filing, _parse_filings
+from .news import describe as describe_8k
 
 CHECK_EVERY_SECONDS = 30 * 60
 RECENT_DAYS = 120          # only filings this recent can raise an alert
@@ -61,14 +64,24 @@ def _relevant(client: EdgarClient, cik: str, max_age_hours: float) -> list[Filin
     sub = client.get_json(SUBMISSIONS_URL.format(cik=cik), ttl_hours=max_age_hours)
     cutoff = date.today() - timedelta(days=RECENT_DAYS)
     out = [f for f in _parse_filings(sub["filings"]["recent"], cik, ("10-Q", "10-K", "8-K"))
-           if f.filing_date >= cutoff and (f.form != "8-K" or "2.02" in f.items)]
+           if f.filing_date >= cutoff]
     return sorted(out, key=lambda f: f.filing_date, reverse=True)
 
 
+def kind(f: Filing) -> str:
+    if f.form != "8-K":
+        return "report"
+    return "results" if "2.02" in f.items else "news"
+
+
 def _describe(f: Filing) -> dict:
-    return {"form": f.form, "accession": f.accession, "filed": f.filing_date.isoformat(),
-            "period": f.report_date.isoformat() if f.report_date else None, "url": f.document_url,
-            "kind": "results" if f.form == "8-K" else "report"}
+    out = {"form": f.form, "accession": f.accession, "filed": f.filing_date.isoformat(),
+           "period": f.report_date.isoformat() if f.report_date else None, "url": f.document_url,
+           "kind": kind(f)}
+    if f.form == "8-K":
+        d = describe_8k(f.items)
+        out |= {"title": d["title"], "items": d["items"], "important": d["important"], "index_url": f.index_url}
+    return out
 
 
 def add(client: EdgarClient, ticker: str) -> dict:
@@ -81,7 +94,8 @@ def add(client: EdgarClient, ticker: str) -> dict:
     recent = _relevant(client, company.cik, FRESH_HOURS)
     item = {"ticker": company.ticker, "name": company.name, "cik": company.cik, "added_at": time.time(),
             "seen": [f.accession for f in recent], "last_checked": time.time(),
-            "last_filing": _describe(recent[0]) if recent else None}
+            "last_filing": _describe(next((f for f in recent if kind(f) != "news"), recent[0])) if recent else None,
+            "news_v8": True}
     with _lock:
         items = [i for i in _read("watchlist.json") if i["ticker"] != company.ticker]
         items.append(item)
@@ -113,12 +127,18 @@ def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = 
             _save_item(item)
             continue
         seen = set(item.get("seen", []))
+        if not item.get("news_v8"):  # upgrading from 0.7: older 8-K news is history, not an alert
+            old_news = [f.accession for f in recent if kind(f) == "news"]
+            seen |= set(old_news)
+            item["seen"] = old_news + item.get("seen", [])
+            item["news_v8"] = True
         fresh = [f for f in recent if f.accession not in seen]
         item.pop("error", None)
         item["last_checked"] = time.time()
-        if recent:
-            item["last_filing"] = _describe(recent[0])
-        item["seen"] = ([f.accession for f in fresh] + item.get("seen", []))[:40]
+        main = [f for f in recent if kind(f) != "news"]
+        if main:
+            item["last_filing"] = _describe(main[0])
+        item["seen"] = ([f.accession for f in fresh] + item.get("seen", []))[:80]
         job_id = None
         if any(f.form in ("10-Q", "10-K") for f in fresh) and on_report:
             job_id = on_report(item)
@@ -126,7 +146,7 @@ def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = 
             a = _describe(f) | {"id": uuid.uuid4().hex[:10], "ticker": item["ticker"], "name": item["name"],
                                 "created_at": time.time(), "read": False,
                                 "job_id": job_id if f.form in ("10-Q", "10-K") else None}
-            if f.form == "8-K" and on_results:
+            if kind(f) == "results" and on_results:
                 try:
                     a["press_tone"] = on_results(item, f)
                 except Exception:  # noqa: BLE001 - the alert matters more than the early tone
@@ -137,6 +157,14 @@ def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = 
         with _lock:
             _write("alerts.json", (new_alerts + _read("alerts.json"))[:MAX_ALERTS])
     return new_alerts
+
+
+def add_alert(alert: dict) -> dict:
+    """Store an alert raised outside the filing check (e.g. a new red flag after an analysis)."""
+    a = {"id": uuid.uuid4().hex[:10], "created_at": time.time(), "read": False} | alert
+    with _lock:
+        _write("alerts.json", ([a] + _read("alerts.json"))[:MAX_ALERTS])
+    return a
 
 
 def _save_item(item: dict) -> None:
