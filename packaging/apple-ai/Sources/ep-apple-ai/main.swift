@@ -52,9 +52,10 @@ func dynamicSchema(_ node: [String: Any], name: String) -> DynamicGenerationSche
 
 /// Errors worth reporting as they are, rather than retrying without the schema.
 func isFinal(_ error: Error) -> Bool {
+    // match error names only: every error's description includes the word "Context"
     let text = String(describing: error).lowercased()
-    return ["context", "guardrail", "refusal", "ratelimited", "concurrentrequests", "assetsunavailable", "unsupportedlanguage"]
-        .contains { text.contains($0) }
+    return ["exceededcontextwindow", "contextsizeexceeded", "guardrailviolation", "refusal", "ratelimited",
+            "concurrentrequests", "assetsunavailable", "unsupportedlanguage"].contains { text.contains($0) }
 }
 
 let model = SystemLanguageModel.default
