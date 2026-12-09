@@ -30,6 +30,11 @@ MAX_ALERTS = 100
 
 _lock = threading.RLock()
 
+# Web mode (see web.py): the server sets these so the visitor's list comes from their browser and nothing
+# personal is written on the server.
+WEB_SOURCE: Callable[[], list[dict]] | None = None   # -> the visitor's followed companies
+WEB_ALERTS: Callable[[], list[dict]] | None = None   # -> alerts worked out from recent filings
+
 
 def _path(name: str):
     return config.DATA_DIR / name
@@ -51,11 +56,15 @@ def _write(name: str, data: list[dict]) -> None:
 
 
 def load() -> list[dict]:
+    if WEB_SOURCE:
+        return WEB_SOURCE()
     with _lock:
         return _read("watchlist.json")
 
 
 def alerts() -> list[dict]:
+    if WEB_ALERTS:
+        return WEB_ALERTS()
     with _lock:
         return _read("alerts.json")
 
@@ -87,6 +96,8 @@ def _describe(f: Filing) -> dict:
 def add(client: EdgarClient, ticker: str) -> dict:
     """Follow a company. Filings already out are remembered, so only later ones alert."""
     company = client.lookup(ticker)
+    if WEB_SOURCE:  # the browser keeps the list; just confirm the company and describe it
+        return web_item(client, company.ticker, company.name, company.cik)
     with _lock:
         items = _read("watchlist.json")
         if any(i["ticker"] == company.ticker for i in items):
@@ -104,6 +115,8 @@ def add(client: EdgarClient, ticker: str) -> dict:
 
 
 def remove(ticker: str) -> None:
+    if WEB_SOURCE:
+        return
     with _lock:
         _write("watchlist.json", [i for i in _read("watchlist.json") if i["ticker"] != ticker.upper()])
 
@@ -118,6 +131,8 @@ def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = 
     on_results(item, filing) is called for each new earnings 8-K; it may score the press
     release and return {tone, previous, change, ...}, which is stored on the alert.
     """
+    if WEB_SOURCE:
+        return []
     new_alerts: list[dict] = []
     for item in load():
         try:
@@ -159,15 +174,43 @@ def check(client: EdgarClient, on_report: Callable[[dict], str | None] | None = 
     return new_alerts
 
 
+WEB_ALERT_DAYS = 45  # on the web, alerts are filings from the last six weeks or so
+
+
+def web_item(client: EdgarClient, ticker: str, name: str, cik: str) -> dict:
+    """A followed company as the web shows it, worked out from the SEC's filing list."""
+    recent = _relevant(client, cik, 1.0)
+    main = [f for f in recent if kind(f) != "news"]
+    return {"ticker": ticker, "name": name, "cik": cik, "added_at": None, "last_checked": time.time(),
+            "last_filing": _describe(main[0]) if main else None,
+            "recent": [_describe(f) for f in recent if f.filing_date >= date.today() - timedelta(days=WEB_ALERT_DAYS)]}
+
+
+def web_alerts(items: list[dict]) -> list[dict]:
+    """Alerts for the web: each recent filing of a followed company, newest first. The id is the
+    filing's accession number, so the browser can remember which ones were read."""
+    out = []
+    for item in items:
+        for f in item.get("recent") or []:
+            filed = f["filed"]
+            out.append(f | {"id": f["accession"], "ticker": item["ticker"], "name": item["name"], "read": False,
+                            "created_at": time.mktime(date.fromisoformat(filed).timetuple()), "job_id": None})
+    return sorted(out, key=lambda a: (a["filed"], a["accession"]), reverse=True)[:MAX_ALERTS]
+
+
 def add_alert(alert: dict) -> dict:
     """Store an alert raised outside the filing check (e.g. a new red flag after an analysis)."""
     a = {"id": uuid.uuid4().hex[:10], "created_at": time.time(), "read": False} | alert
+    if WEB_SOURCE:
+        return a
     with _lock:
         _write("alerts.json", ([a] + _read("alerts.json"))[:MAX_ALERTS])
     return a
 
 
 def _save_item(item: dict) -> None:
+    if WEB_SOURCE:
+        return
     with _lock:
         items = _read("watchlist.json")
         items = [item if i["ticker"] == item["ticker"] else i for i in items]
@@ -175,6 +218,8 @@ def _save_item(item: dict) -> None:
 
 
 def mark_read(alert_id: str | None = None) -> None:
+    if WEB_SOURCE:
+        return
     with _lock:
         data = _read("alerts.json")
         for a in data:
@@ -184,6 +229,8 @@ def mark_read(alert_id: str | None = None) -> None:
 
 
 def clear_alerts() -> None:
+    if WEB_SOURCE:
+        return
     with _lock:
         _write("alerts.json", [])
 

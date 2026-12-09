@@ -5,12 +5,15 @@
 export type Engine = { url: string; token: string; data_dir?: string; default_data_dir?: string; log_file?: string };
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+import { isWeb, webHeaders, webLocal } from "./webstore";
 
 let engine: Engine | null = null;
 
 export async function getEngine(): Promise<Engine> {
   if (engine) return engine;
-  if (isTauri()) {
+  if (isWeb) {
+    engine = { url: "", token: "" }; // the web app and its engine share one address
+  } else if (isTauri()) {
     const { invoke } = await import("@tauri-apps/api/core");
     engine = await invoke<Engine>("engine_info");
   } else {
@@ -32,10 +35,24 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isWeb) {
+    let local: unknown;
+    try {
+      local = await webLocal(path, init, serverApi);
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw new ApiError(String((err as Error).message || err), 400);
+    }
+    if (local !== undefined) return local as T;
+  }
+  return serverApi<T>(path, init);
+}
+
+async function serverApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const e = await getEngine();
   const res = await fetch(e.url + path, {
     ...init,
-    headers: { "X-EP-Token": e.token, "Content-Type": "application/json", ...(init.headers || {}) },
+    headers: { "X-EP-Token": e.token, "Content-Type": "application/json", ...(isWeb ? webHeaders() : {}), ...(init.headers || {}) },
   });
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;

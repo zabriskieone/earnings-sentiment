@@ -28,13 +28,15 @@ import uuid
 from collections import OrderedDict
 from typing import Any
 
+import asyncio
+
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, ai_engines, ai_summary, changes, charts, compare, config, discover, earnings_calendar, explain, logos, models, news, redflags, secretstore, support, today, watchlist, whatsnew
+from . import __version__, ai_engines, ai_summary, changes, charts, compare, config, discover, earnings_calendar, explain, logos, models, news, redflags, secretstore, support, today, watchlist, web, whatsnew
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError, Filing
 from datetime import date
@@ -50,6 +52,24 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 TOKEN = os.environ.get("EARNINGSPULSE_TOKEN", "")
+
+
+if web.WEB:
+    @app.middleware("http")
+    async def web_visitor(request: Request, call_next):
+        """Web mode: refuse Mac-only features, keep analyses fair, and carry the visitor's list."""
+        path, method = request.url.path, request.method
+        if web.blocked(method, path):
+            return JSONResponse({"detail": web.MAC_ONLY}, status_code=403)
+        if web.rate_limited(method, path) and not web.analyses.allow(
+                web.client_ip(request.headers, request.client.host if request.client else "")):
+            return JSONResponse({"detail": "That's a lot of analyses in an hour. Please try again a little later, "
+                                           "or get the free Mac app for unlimited use."}, status_code=429)
+        token = web.set_visitor(request.headers.get("x-ep-watch"), request.headers.get("x-ep-recent"))
+        try:
+            return await call_next(request)
+        finally:
+            web.reset_visitor(token)
 
 
 def require_token(x_ep_token: str = Header(default="")) -> None:
@@ -123,7 +143,10 @@ def get_settings() -> dict:
     s = models.load_settings()
     ua = sec_user_agent()
     name, email = split_identity(ua)
-    return {"sec_user_agent": ua, "sec_user_agent_valid": config.valid_user_agent(ua),
+    if web.WEB:  # the server's contact for the SEC is never shown to visitors
+        ua, name, email = "", "", ""
+    return {"web": web.WEB, "sec_user_agent": ua,
+            "sec_user_agent_valid": True if web.WEB else config.valid_user_agent(ua),
             "sec_name": name, "sec_email": email,
             "theme": s.get("theme", "system"), "active_model": models.active_model(),
             "text_scale": s.get("text_scale", 1.0), "tour_done": bool(s.get("tour_done", False)),
@@ -251,6 +274,15 @@ _jobs_lock = threading.Lock()
 
 
 def _run_job(job: Job) -> None:
+    if web.WEB:
+        job.message = "Waiting for a free slot…"
+        with web.job_slots:
+            _run_job_now(job)
+    else:
+        _run_job_now(job)
+
+
+def _run_job_now(job: Job) -> None:
     def progress(p: float, msg: str) -> None:
         job.progress, job.message = min(1.0, p), msg
 
@@ -281,7 +313,7 @@ def _start_job(req: AnalysisIn) -> Job:
     job = Job(req)
     with _jobs_lock:
         _jobs[job.id] = job
-        while len(_jobs) > 16:
+        while len(_jobs) > (200 if web.WEB else 16):  # many visitors on the web
             _jobs.popitem(last=False)
     threading.Thread(target=_run_job, args=(job,), daemon=True, name=f"analysis-{job.id}").start()
     return job
@@ -295,8 +327,14 @@ def _job(job_id: str) -> Job:
 
 
 @app.get("/api/analyses/{job_id}", dependencies=auth)
-def analysis_status(job_id: str) -> dict:
+async def analysis_status(job_id: str) -> dict:
     job = _job(job_id)
+    if web.WEB:
+        # Cloud Run only gives the server CPU while it answers a request, so hold this one open until
+        # something changes (up to 20 s); the analysis keeps running at full speed meanwhile.
+        seen, until = (job.status, round(job.progress, 2), job.message), time.time() + 20
+        while job.status == "running" and (job.status, round(job.progress, 2), job.message) == seen and time.time() < until:
+            await asyncio.sleep(0.25)
     return {"job_id": job.id, "status": job.status, "progress": job.progress, "message": job.message,
             "error": job.error, "elapsed": time.time() - job.started}
 
@@ -489,7 +527,7 @@ def _record_history(job: "Job") -> None:
         _auto_brief(job)
         hist = [h for h in load_history() if not (h["ticker"] == entry["ticker"] and h.get("model_id") == entry["model_id"])]
         hist.insert(0, entry)
-        _history_path().write_text(json.dumps(hist[:60], indent=1), encoding="utf-8")
+        _history_path().write_text(json.dumps(hist[:(2000 if web.WEB else 60)], indent=1), encoding="utf-8")
     except Exception:
         pass  # history is a convenience; never fail an analysis over it
 
@@ -510,6 +548,9 @@ def _flag_alert(before: dict | None, after: dict) -> None:
 
 @app.get("/api/history", dependencies=auth)
 def history() -> list[dict]:
+    if web.WEB:  # analyses are shared, but each visitor only sees the companies they opened or follow
+        mine = set(web.watched()) | set(web.recent())
+        return [h for h in load_history() if h["ticker"] in mine]
     return load_history()
 
 
@@ -526,6 +567,22 @@ def _with_images(notes: list[dict]) -> list[dict]:
             if h.get("image"):
                 h["image_url"] = whatsnew.image_url(n["version"], h["image"], h.get("image_tag"))
     return notes
+
+
+@app.get("/api/download/mac")
+def mac_download_info() -> dict:
+    """The newest Mac app's disk images (the web version's download button)."""
+    return support.mac_downloads()
+
+
+@app.get("/download/mac/{arch}")
+def mac_download(arch: str) -> Response:
+    """Send the visitor straight to the newest disk image for their Mac (Apple silicon or Intel)."""
+    from fastapi.responses import RedirectResponse
+
+    info = support.mac_downloads()
+    f = info["files"].get(arch if arch in support.MAC_ARCHES else "arm64")
+    return RedirectResponse(f["url"] if f else info["page"], status_code=302)
 
 
 @app.get("/api/whatsnew", dependencies=auth)
@@ -1131,6 +1188,9 @@ def calendar_refresh() -> dict:
 # --------------------------------------------------------------------------- AI summaries (0.9)
 def ai_settings(s: dict | None = None) -> dict:
     s = s if s is not None else models.load_settings()
+    if web.WEB:
+        return {"engine": "off", "auto": False, "web": True,
+                "claude": {"has_key": False, "key": "", "model": ai_engines.DEFAULT_CLAUDE_MODEL, "models": []}}
     key = ai_engines.claude_key()
     model = s.get("claude_model", ai_engines.DEFAULT_CLAUDE_MODEL)
     return {"engine": s.get("ai_engine", "off"), "auto": bool(s.get("ai_auto", True)),
@@ -1342,8 +1402,12 @@ def _compare_job(cid: str) -> CompareJob:
 
 
 @app.get("/api/compare/{cid}", dependencies=auth)
-def compare_status(cid: str) -> dict:
+async def compare_status(cid: str) -> dict:
     cj = _compare_job(cid)
+    if web.WEB:  # hold the request open while it works, as for analyses
+        seen, until = (cj.status, round(cj.progress, 2), cj.message), time.time() + 20
+        while cj.status == "running" and (cj.status, round(cj.progress, 2), cj.message) == seen and time.time() < until:
+            await asyncio.sleep(0.25)
     return {"compare_id": cj.id, "tickers": cj.tickers, "status": cj.status, "progress": cj.progress,
             "message": cj.message, "error": cj.error}
 
@@ -1420,11 +1484,48 @@ def main(argv: list[str] | None = None) -> None:
         return
     TOKEN = args.token
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if web.WEB:
+        serve_web()
+        return
     if os.environ.get("EARNINGSPULSE_WATCH_PARENT"):
         _exit_with_parent()
     checker.start()
     print(f"EarningsPulse engine {__version__} on http://127.0.0.1:{args.port} (data: {config.DATA_DIR})", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
+# --------------------------------------------------------------------------- web mode (see web.py)
+def _web_items() -> list[dict]:
+    client = _watch_client()
+    if client is None:
+        return []
+    out = []
+    for t in web.watched():
+        def make(t=t):
+            c = client.lookup(t)
+            return watchlist.web_item(client, c.ticker, c.name, c.cik)
+        try:
+            out.append(web.cached(f"watch:{t}", 900, make))
+        except Exception:  # an unknown or delisted ticker is left out, not an error
+            continue
+    return out
+
+
+def serve_web() -> None:
+    """Serve the app and the engine together for many visitors (Cloud Run sets $PORT)."""
+    import uvicorn
+    from fastapi.staticfiles import StaticFiles
+
+    if not config.valid_user_agent(sec_user_agent()):
+        raise SystemExit("Set SEC_USER_AGENT to a name and contact e-mail (the SEC requires it).")
+    watchlist.WEB_SOURCE = _web_items
+    watchlist.WEB_ALERTS = lambda: watchlist.web_alerts(_web_items())
+    static = os.environ.get("EP_WEB_STATIC", "")
+    if static and os.path.isdir(static):
+        app.mount("/", StaticFiles(directory=static, html=True), name="app")
+    port = int(os.environ.get("PORT", "8080"))
+    print(f"EarningsPulse web {__version__} on port {port} (data: {config.DATA_DIR})", flush=True)
+    uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning", proxy_headers=True, forwarded_allow_ips="*")
 
 
 if __name__ == "__main__":

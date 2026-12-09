@@ -14,5 +14,6 @@ engine-dist/
 build/
 desktop/node_modules/
 desktop/dist/
+desktop/dist-web/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/

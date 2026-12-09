@@ -1,3 +1,5 @@
+import { isWeb } from "./webstore";
+import { MacDownload } from "./MacDownload";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { alertText, alertTitle, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse, type WhatsNewResponse } from "./api";
 import { WhatsNewSheet } from "./WhatsNew";
@@ -23,7 +25,7 @@ const NAV: { id: Page; label: string; icon: string }[] = [
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 const MAIN_NAV: Page[] = ["today", "discover", "analyze", "portfolio", "alerts"];
-const BOTTOM_NAV: Page[] = ["models", "guide", "settings"];
+const BOTTOM_NAV: Page[] = isWeb ? ["guide", "settings"] : ["models", "guide", "settings"];
 
 function systemTheme(): "light" | "dark" {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -291,11 +293,12 @@ export default function App() {
           <button className="theme-toggle" onClick={() => changeTheme(theme === "dark" ? "light" : "dark")} title="Switch light / dark">
             <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
-          <p>Not investment advice. Runs locally on your Mac.</p>
+          <p>{isWeb ? "Not investment advice. Your lists stay in this browser." : "Not investment advice. Runs locally on your Mac."}</p>
         </div>
       </aside>
-      <main className="main" aria-label={NAV.find((n) => n.id === page)?.label ?? "Compare"}>
+      <main className={isWeb ? "main web" : "main"} aria-label={NAV.find((n) => n.id === page)?.label ?? "Compare"}>
         <div className="drag-region top" data-tauri-drag-region />
+        {isWeb && <MacDownload />}
         {update?.newer && update.latest !== hiddenUpdate && <UpdateBanner info={update} onDismiss={hideUpdate} />}
         {page === "today" && <TodayPage open={openCompany} goDiscover={() => setPage("discover")} goPortfolio={() => setPage("portfolio")}
           goAlerts={() => setPage("alerts")} goSettings={() => setPage("settings")} secOk={!!settings?.sec_user_agent_valid}

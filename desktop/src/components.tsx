@@ -275,6 +275,7 @@ export function CompanyLogo({ ticker, size = 64 }: { ticker: string; size?: numb
 
 // ---------------------------------------------------------------- icons (simple line icons)
 const PATHS: Record<string, ReactNode> = {
+  chevron: <><path d="M6 9l6 6 6-6" /></>,
   analyze: <><path d="M4 19V10M10 19V5M16 19v-7M22 19H2" /></>,
   models: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 9h6v6H9zM9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" /></>,
   guide: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7M8 11h7" /></>,

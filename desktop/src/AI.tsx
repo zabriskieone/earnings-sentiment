@@ -1,3 +1,5 @@
+import { isWeb } from "./webstore";
+import { downloadHref } from "./MacDownload";
 import { useCallback, useEffect, useState } from "react";
 import { api, type AIStatus, type AISummary, type Settings } from "./api";
 import { Icon } from "./components";
@@ -56,6 +58,15 @@ function useSummary(load: () => Promise<{ summary: AISummary | null; engine: str
 }
 
 function Off({ goSettings, what }: { goSettings: () => void; what: string }) {
+  if (isWeb) {
+    return (
+      <div className="ai-card ai-off">
+        <span className="ai-tag"><Spark /> AI summaries</span>
+        <span className="muted">Get {what} written in plain English in the free Mac app, privately on your Mac with Apple Intelligence or an open model.</span>
+        <a className="btn small" href={downloadHref("arm64")}>Download for Mac</a>
+      </div>
+    );
+  }
   return (
     <div className="ai-card ai-off">
       <span className="ai-tag"><Spark /> AI summaries</span>

@@ -1,3 +1,4 @@
+import { isWeb } from "./webstore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, copyText, getEngine, isTauri, openExternal, pickBackupFile, pickFolder, revealFile, TEXT_SCALES, useDataDir, type Guide, type Settings, type Storage, type UpdateInfo, type Notes } from "./api";
 import { NotesView, VersionHistory } from "./WhatsNew";
@@ -392,7 +393,7 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
     { id: "backup", name: "Backup", icon: "download", status: sinceText(settings?.last_backup), warn: !settings?.last_backup },
     { id: "help", name: "Help", icon: "help", status: "Tour, diagnostics, shortcuts" },
     { id: "updates", name: "Updates & about", icon: "refresh", status: update?.newer ? `${update.latest} available` : `Version ${update?.current ?? settings?.version ?? ""}`.trim(), warn: !!update?.newer },
-  ];
+  ].filter((x) => !isWeb || ["appearance", "help"].includes(x.id)); // the rest are Mac-only
 
   return (
     <div className="page settings-page">

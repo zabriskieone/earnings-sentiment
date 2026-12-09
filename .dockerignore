@@ -6,3 +6,10 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+desktop/node_modules/
+desktop/dist/
+desktop/dist-web/
+desktop/src-tauri/target/
+engine-dist/
+build/
+snapshots/

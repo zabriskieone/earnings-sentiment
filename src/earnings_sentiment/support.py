@@ -70,6 +70,38 @@ def _next_notes(latest: str, fetch_notes=None) -> dict | None:
         return None
 
 
+_mac_cache: dict = {"at": 0.0, "data": None}
+MAC_ARCHES = {"arm64": "Apple silicon", "x64": "Intel"}
+
+
+def mac_downloads(fetch=None, ttl: float = 600) -> dict:
+    """The latest release's Mac disk images: {version, published, page, files: {arm64|x64: {url, size, name}}}.
+    Cached for 10 minutes; on error the last good answer (or just the releases page) is returned."""
+    now = time.time()
+    if _mac_cache["data"] and now - _mac_cache["at"] < ttl:
+        return _mac_cache["data"]
+    page = f"https://github.com/{REPO}/releases/latest"
+    try:
+        if fetch is None:
+            r = requests.get(RELEASES_URL, timeout=10, headers={"Accept": "application/vnd.github+json",
+                                                               "User-Agent": f"EarningsPulse/{__version__}"})
+            r.raise_for_status()
+            rel = r.json()
+        else:
+            rel = fetch()
+        files = {}
+        for a in rel.get("assets", []):
+            for arch in MAC_ARCHES:
+                if a["name"].endswith(f"_{arch}.dmg"):
+                    files[arch] = {"url": a["browser_download_url"], "size": a.get("size"), "name": a["name"]}
+        data = {"version": str(rel.get("tag_name", "")).lstrip("v"), "published": rel.get("published_at"),
+                "page": rel.get("html_url") or page, "files": files}
+        _mac_cache.update(at=now, data=data)
+        return data
+    except Exception:  # noqa: BLE001 - fall back to the releases page
+        return _mac_cache["data"] or {"version": None, "published": None, "page": page, "files": {}}
+
+
 def check_update(force: bool = False, fetch=None, fetch_notes=None) -> dict:
     """{current, latest, newer, url, download_url, published, notes} or {current, error}."""
     now = time.time()

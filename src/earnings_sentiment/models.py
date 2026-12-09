@@ -13,6 +13,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import os
 import shutil
 import threading
 import time
@@ -95,7 +96,8 @@ def save_settings(**changes) -> dict:
 
 # --------------------------------------------------------------------------- catalogue
 def models_dir() -> Path:
-    d = config.DATA_DIR / "models"
+    # the web server keeps its model inside the image (EARNINGSPULSE_MODELS_DIR) and its data in a bucket
+    d = Path(os.environ["EARNINGSPULSE_MODELS_DIR"]) if os.environ.get("EARNINGSPULSE_MODELS_DIR") else config.DATA_DIR / "models"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
