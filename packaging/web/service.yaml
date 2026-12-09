@@ -1,0 +1,38 @@
+# Cloud Run service for EarningsPulse on the web. The deploy workflow fills in the ${...} values.
+# One small instance at most (bounds cost, and keeps running analyses in one place); none when idle.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: earningspulse
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/execution-environment: gen2
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      containerConcurrency: 40
+      timeoutSeconds: 300
+      serviceAccountName: ${RUN_SA}
+      containers:
+        - image: ${IMAGE}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SEC_USER_AGENT
+              value: "${SEC_USER_AGENT}"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          volumeMounts:
+            - name: shared
+              mountPath: /data
+      volumes:
+        - name: shared
+          csi:
+            driver: gcsfuse.run.googleapis.com
+            volumeAttributes:
+              bucketName: ${BUCKET}
