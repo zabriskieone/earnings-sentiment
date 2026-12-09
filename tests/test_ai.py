@@ -131,3 +131,12 @@ def test_dates_must_be_ones_the_facts_mention():
     src = "Results 8-K filed 2026-11-17. Expected next results 2027-02-24."
     assert numcheck.unverified("Results came out on 17 November; next ones around Feb 24, 2027.", src) == []
     assert numcheck.unverified("It reports again on 3 March.", src) == ["03-03"]
+
+
+def test_placeholder_ellipses_are_stripped_and_long_week_summaries_trimmed():
+    assert ai_summary._tidy("... Apple is doing well. …") == "Apple is doing well."
+    assert ai_summary._tidy("“Sales rose.”") == "Sales rose."
+    long = " ".join(f"Sentence number {i} is here." for i in range(40))
+    short = ai_summary._shorten(long)
+    assert len(short.split()) <= ai_summary.WEEK_WORDS and short.endswith(".")
+    assert ai_summary._shorten("One very long first sentence " * 30) .startswith("One")

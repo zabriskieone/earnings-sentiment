@@ -1,0 +1,18 @@
+{
+  "version": "0.9.0",
+  "date": "2026-12-09",
+  "title": "AI summaries you can trust",
+  "summary": "Every company now opens with a short brief in plain English, written by AI from the numbers EarningsPulse already checked, and every figure is checked again before you see it.",
+  "highlights": [
+    {"title": "In brief", "text": "A one-line verdict and three or four plain-English points at the top of every company, each tagged with where it came from.", "image": "app-ai-brief.png", "open": "analyze:Overview"},
+    {"title": "What changed, in short", "text": "The Changes tab opens with the two or three things management now says differently, with the real sentences underneath.", "image": "app-ai-changes.png", "open": "analyze:Changes"},
+    {"title": "Free and private, or Claude", "text": "Choose Apple Intelligence or an open model that runs on your Mac for free, or Claude with your own Anthropic key for the best writing.", "image": "app-ai-settings.png", "open": "settings:ai"},
+    {"title": "Every number checked", "text": "The AI only sees numbers EarningsPulse worked out. Any figure it writes that doesn't match is left out, and the summary tells you.", "open": "analyze:Overview"}
+  ],
+  "improvements": [
+    "Your week in brief on Today: one paragraph on all the companies you follow",
+    "Write a brief automatically when a followed company files a new report (you can turn this off)",
+    "Updating from 0.8.0 or earlier? What's new now shows everything you skipped"
+  ],
+  "fixes": []
+}

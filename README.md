@@ -256,6 +256,10 @@ Pick a company, how many quarters and a tone model for the full deep dive:
 
 ![Analyze screen](docs/images/app-analyze-light.png)
 
+**In brief** *(AI, optional)*: the quarter in a headline and five points. Every number is checked against the filing before it's shown, and each point names its source.
+
+![AI In brief](docs/images/app-ai-brief.png)
+
 Every dashboard has the tabs below. Light and dark mode follow your Mac, or switch with the button at the bottom of the sidebar.
 
 ![Health tab in light mode](docs/images/app-health-light.png)
@@ -275,6 +279,18 @@ Every dashboard has the tabs below. Light and dark mode follow your Mac, or swit
 **Changes**: what management added, reworded or dropped since the same quarter last year.
 
 ![Changes tab](docs/images/app-changes.png)
+
+With AI summaries on, the Changes tab opens with the two or three things management now says differently, each with the real sentences from the filing:
+
+![AI What changed](docs/images/app-ai-changes.png)
+
+Choose who writes the summaries in Settings → AI summaries: Apple Intelligence (free, private), an open model on your Mac (free, about 2.5 GB), or Claude with your own key (best writing, a few cents a summary).
+
+![AI settings](docs/images/app-ai-settings.png)
+
+On Today, **Your week in brief** sums up all the companies you follow in a few sentences:
+
+![AI week in brief](docs/images/app-ai-week.png)
 
 **Red flags** (Health tab): each screen shows its value against the published cut-off, what drives it, and the last four quarters.
 

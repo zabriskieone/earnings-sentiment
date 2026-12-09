@@ -828,6 +828,7 @@ button.list-row:hover b { color: var(--accent); }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
 .ai-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .ai-headline { margin: 2px 0 0; font-size: 20px; font-weight: 650; line-height: 1.3; letter-spacing: -0.012em; }
+.ai-para { margin: 4px 0 2px; font-size: 15.5px; line-height: 1.6; color: var(--ink); max-width: 78ch; }
 .ai-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
 .ai-list li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; font-size: 14.5px; line-height: 1.45; }
 .ai-dot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 11px; font-weight: 700; background: var(--card-2); color: var(--ink-2); }

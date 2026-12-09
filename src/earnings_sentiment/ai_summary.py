@@ -30,7 +30,10 @@ SYSTEM = (
     "(or explain it in a few words). Use ONLY the facts you are given. Every number you write must appear "
     "in the facts (rounding is fine); never invent numbers, dates, names, reasons or forecasts. If the facts "
     "don't say why something happened, don't guess. Keep each fact's direction exactly as given (up, down, "
-    "unchanged). No investment advice, no predictions, no 'buy' or 'sell'. Answer with JSON only."
+    "unchanged). Keep levels and changes apart: if a fact says 'X is A, down from B', write that X fell from B "
+    "to A, never that it fell by A. Don't add your own explanations, opinions or judgements (such as what the "
+    "results say about the company's market position, or that something 'raises questions'); the facts' own "
+    "findings are enough. No investment advice, no predictions, no 'buy' or 'sell'. Answer with JSON only."
 )
 
 BRIEF_SCHEMA = {
@@ -177,8 +180,28 @@ def week_facts(today: dict) -> str:
     return "\n".join(lines)
 
 
-WEEK_ASK = ("Using only the facts above, write one friendly paragraph of at most 70 words that tells this investor "
-            "how the companies they follow are doing and what's coming up. Mention each company at most once.")
+WEEK_ASK = ("Using only the facts above, write one friendly paragraph of 3 or 4 short sentences (at most 70 words) "
+            "that tells this investor how the companies they follow are doing and the one or two things worth "
+            "watching next. Don't list every date or every news item.")
+WEEK_WORDS = 80
+
+
+def _tidy(text) -> str:
+    """Strip the placeholder ellipses and stray quotes small models sometimes wrap their text in."""
+    t = str(text or "").strip()
+    t = re.sub(r'^(?:\.{3}|…|["“”])+\s*|\s*(?:\.{3}|…|["“”])+$', "", t).strip()
+    return t
+
+
+def _shorten(text: str, words: int = WEEK_WORDS) -> str:
+    """Keep whole sentences up to about `words` words (always at least the first sentence)."""
+    parts = re.split(r"(?<=[.!?])\s+", text)
+    out: list[str] = []
+    for p in parts:
+        if out and len(" ".join(out + [p]).split()) > words:
+            break
+        out.append(p)
+    return " ".join(out)
 
 
 # ---------------------------------------------------------------------------------------------- run
@@ -197,7 +220,7 @@ def _cache_path(key: str):
 
 
 def _key(kind: str, facts: str, engine: str, model: str) -> str:
-    return hashlib.sha256(f"{kind}|{engine}|{model}|v1|{facts}".encode()).hexdigest()[:24]
+    return hashlib.sha256(f"{kind}|{engine}|{model}|v2|{facts}".encode()).hexdigest()[:24]
 
 
 def cached(kind: str, facts: str, engine: str, model: str) -> dict | None:
@@ -235,20 +258,20 @@ def write(kind: str, facts: str, engine: str, claude_model: str, fallback_headli
     removed: list[str] = []
     out: dict = {"kind": kind, "created": time.time(), "meta": meta, "checked": True}
     if kind == "week":
-        summary = str(data.get("summary") or "").strip()
+        summary = _shorten(_tidy(data.get("summary")))
         bad = _check(summary, facts)
         out["summary"] = None if bad else summary
         removed += bad
     else:
-        headline = str(data.get("headline") or "").strip()
+        headline = _tidy(data.get("headline"))
         bad = _check(headline, facts)
         out["headline"] = headline if headline and not bad else fallback_headline
         out["headline_replaced"] = bool(bad)
         removed += bad
         points = []
         for p in (data.get("points") or [])[:5]:
-            body = str(p.get("text") or "").strip()
-            title = str(p.get("title") or "").strip()
+            body = _tidy(p.get("text"))
+            title = _tidy(p.get("title"))
             bad = _check(f"{title} {body}", facts)
             if not body or bad:
                 removed += bad
@@ -270,4 +293,4 @@ def _shape(kind: str) -> dict:
         return {"headline": "…", "points": [{"text": "…", "signal": "positive|negative|neutral|watch", "sources": ["MD&A"]}]}
     if kind == "changes":
         return {"headline": "…", "points": [{"title": "…", "text": "…", "signal": "positive|negative|neutral|watch", "sentence_ids": [1, 2]}]}
-    return {"summary": "…"}
+    return {"summary": "A short paragraph."}

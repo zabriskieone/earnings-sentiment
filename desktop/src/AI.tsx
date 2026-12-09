@@ -160,7 +160,7 @@ export function WeekBrief({ version }: { version: number }) {
   return (
     <div className="ai-card">
       <div className="row between-x"><span className="ai-tag"><Spark /> Your week in brief</span><span className="muted small">{engineLabel(summary, "")}</span></div>
-      <p className="ai-headline" style={{ fontWeight: 600 }}>{summary.summary}</p>
+      <p className="ai-para">{summary.summary}</p>
       <div className="row between-x"><span className="okline"><Icon name="check" size={14} /> Every number checked</span>
         <button className="btn ghost small" onClick={() => run(true)} disabled={busy}><Icon name="refresh" size={13} /> {busy ? "Writing…" : "Rewrite"}</button></div>
     </div>
