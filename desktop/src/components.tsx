@@ -264,7 +264,7 @@ export function CompanyLogo({ ticker, size = 64 }: { ticker: string; size?: numb
       if (url) URL.revokeObjectURL(url);
     };
   }, [ticker]);
-  const style = { width: size, height: size, borderRadius: size * 0.28 };
+  const style = { width: size, height: size, borderRadius: size * 0.28, padding: Math.max(3, Math.round(size * 0.12)) };
   if (src) return <div className="logo-tile" style={style}><img src={src} alt={`${ticker} logo`} /></div>;
   return (
     <div className="logo-tile monogram" style={{ ...style, fontSize: size * 0.36 }}>

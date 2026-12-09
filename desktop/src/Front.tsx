@@ -521,7 +521,7 @@ export function Welcome({ settings, onDone }: { settings: Settings | null; onDon
             <span className="kicker">Step 1 of 2</span>
             <h2 className="display small-d">First, tell the SEC who you are.</h2>
             <p className="muted">The SEC asks every app that downloads filings for a name and e-mail. It's sent only to sec.gov, never anywhere else.</p>
-            <div className="form-grid">
+            <div className="wl-form">
               <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" autoFocus /></label>
               <label>E-mail<input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@example.com" type="email" onKeyDown={(e) => { if (e.key === "Enter") saveId(); }} /></label>
             </div>
@@ -541,14 +541,14 @@ export function Welcome({ settings, onDone }: { settings: Settings | null; onDon
             </div>
             {matches.length > 0 && (
               <div className="match-list">
-                {matches.map((m) => <button key={m.ticker} className={`pick${has(m.ticker) ? " on" : ""}`} onClick={() => { toggle(m); setQ(""); }}>
+                {matches.map((m) => <button key={m.ticker} className={`wl-pick${has(m.ticker) ? " on" : ""}`} onClick={() => { toggle(m); setQ(""); }}>
                   <CompanyLogo ticker={m.ticker} size={26} /><b>{m.ticker}</b><span className="muted small">{shortName(m.name)}</span></button>)}
               </div>
             )}
             <span className="muted small">Popular</span>
-            <div className="picks">
+            <div className="wl-picks">
               {[...POPULAR, ...picked.filter((p) => !POPULAR.some((x) => x.ticker === p.ticker))].map((c) => (
-                <button key={c.ticker} className={`pick${has(c.ticker) ? " on" : ""}`} onClick={() => toggle(c)} aria-pressed={has(c.ticker)}>
+                <button key={c.ticker} className={`wl-pick${has(c.ticker) ? " on" : ""}`} onClick={() => toggle(c)} aria-pressed={has(c.ticker)}>
                   <CompanyLogo ticker={c.ticker} size={26} /><b>{c.ticker}</b>{has(c.ticker) && <Icon name="check" size={13} />}</button>))}
             </div>
             {err && <p className="error small">{err}</p>}

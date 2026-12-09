@@ -189,7 +189,7 @@ def companies(q: str = Query("", max_length=60), limit: int = 12) -> list[dict]:
 
 @app.get("/api/logo/{ticker}", dependencies=auth)
 def logo(ticker: str) -> Response:
-    data = logos.logo_png(ticker)
+    data = logos.trimmed_png(ticker)
     if not data:
         return JSONResponse({"monogram": logos.monogram(ticker)}, status_code=404)
     return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=86400"})

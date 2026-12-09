@@ -1,0 +1,17 @@
+{
+  "version": "0.8.2",
+  "date": "2026-12-09",
+  "title": "Clearer logos, tidier Portfolio",
+  "summary": "Small things that make the app nicer to look at every day.",
+  "highlights": [
+    {"title": "Logos you can actually see", "text": "Company logos now fill their tiles instead of sitting small in the middle, on every screen.", "image": "app-today-light.png", "open": "today"},
+    {"title": "A tidier Portfolio", "text": "The compare checkboxes are back to normal and the Alerts card no longer touches the table.", "image": "app-portfolio.png", "open": "portfolio"}
+  ],
+  "improvements": [
+    "The \"New\" tag on a company with unread alerts is now a small amber label"
+  ],
+  "fixes": [
+    "Portfolio: rounded bubbles around the compare checkboxes (a style from the Welcome screen leaked onto them)",
+    "Settings: the name and e-mail fields look as they did before 0.8"
+  ]
+}
