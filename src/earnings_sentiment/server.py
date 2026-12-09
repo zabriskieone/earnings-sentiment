@@ -17,6 +17,8 @@ import io
 import json
 import math
 import os
+import platform
+import sys
 import re
 import shutil
 import secrets
@@ -32,7 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, changes, charts, compare, config, discover, earnings_calendar, explain, logos, models, news, redflags, support, today, watchlist, whatsnew
+from . import __version__, ai_engines, ai_summary, changes, charts, compare, config, discover, earnings_calendar, explain, logos, models, news, redflags, secretstore, support, today, watchlist, whatsnew
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError, Filing
 from datetime import date
@@ -93,6 +95,10 @@ class SettingsIn(BaseModel):
     alert_kinds: list[str] | None = None
     whatsnew_seen: str | None = None
     alpha_vantage_key: str | None = None  # "" removes it; stored in secrets.json, never in settings.json
+    anthropic_key: str | None = None      # same
+    ai_engine: str | None = None          # off | apple | local | claude
+    claude_model: str | None = None
+    ai_auto: bool | None = None
 
 
 ALERT_KINDS = ("results", "report", "flag", "news")  # what can raise a Mac notification
@@ -124,6 +130,7 @@ def get_settings() -> dict:
             "glass": s.get("glass", "frosted"), "last_backup": s.get("last_backup"), "version": __version__,
             "welcome_done": bool(s.get("welcome_done", False)), "whatsnew_seen": s.get("whatsnew_seen"),
             "calendar": earnings_calendar.status(),
+            "ai": ai_settings(s),
             "alert_kinds": s.get("alert_kinds", list(ALERT_KINDS)),
             "active_model_name": models.display_name(models.active_model()) if models.active_model() else None,
             "data_dir": str(config.DATA_DIR)}
@@ -166,6 +173,17 @@ def put_settings(body: SettingsIn) -> dict:
                 earnings_calendar.refresh(force=True)
             except earnings_calendar.CalendarError as exc:
                 earnings_calendar.record_error(str(exc))
+    if body.anthropic_key is not None:
+        key = body.anthropic_key.strip()
+        if key and not ai_engines.valid_claude_key(key):
+            raise HTTPException(400, "That doesn't look like an Anthropic API key (it starts with sk-ant-).")
+        secretstore.save("anthropic_key", key or None)
+    if body.ai_engine in ("off", *ai_engines.ENGINES):
+        changes["ai_engine"] = body.ai_engine
+    if body.claude_model in ai_engines.CLAUDE_MODELS:
+        changes["claude_model"] = body.claude_model
+    if body.ai_auto is not None:
+        changes["ai_auto"] = bool(body.ai_auto)
     if body.whatsnew_seen is not None and re.fullmatch(r"\d+\.\d+\.\d+", body.whatsnew_seen):
         changes["whatsnew_seen"] = body.whatsnew_seen
     if body.alert_kinds is not None:
@@ -288,6 +306,23 @@ def _done(job_id: str) -> Analysis:
     if job.status != "done" or not job.analysis:
         raise HTTPException(409, "Analysis is not finished")
     return job.analysis
+
+
+def _facts_result(a: Analysis) -> dict:
+    """The parts of a result an AI summary is written from (no charts)."""
+    insights = build_insights(a)
+    v_label, v_detail = verdict(insights)
+    q = a.latest
+    return clean({
+        "company": {"ticker": a.company.ticker, "name": a.company.name, "financial": redflags.is_financial(a.sic)},
+        "latest": {"label": q.fq.label, "period_end": q.period_end, "form": q.filing.form, "filed": q.filing.filing_date},
+        "verdict": {"label": v_label, "detail": v_detail},
+        "kpis": kpis(a), "insights": [{"area": i.area, "text": i.text, "signal": i.signal} for i in insights],
+        "red_flags": q.redflags or {}, "insiders": a.insiders,
+        "evidence": [{"quarter": q.fq.label, "docs": [
+            {"label": SECTIONS[sec], "top_positive": d.get("top_positive", []), "top_negative": d.get("top_negative", [])}
+            for sec, d in q.docs.items()]}],
+    })
 
 
 @app.get("/api/analyses/{job_id}/result", dependencies=auth)
@@ -451,6 +486,7 @@ def _record_history(job: "Job") -> None:
                                      "analysed_at": time.time()})
         before = next((h for h in load_history() if h["ticker"] == entry["ticker"]), None)
         _flag_alert(before, entry)
+        _auto_brief(job)
         hist = [h for h in load_history() if not (h["ticker"] == entry["ticker"] and h.get("model_id") == entry["model_id"])]
         hist.insert(0, entry)
         _history_path().write_text(json.dumps(hist[:60], indent=1), encoding="utf-8")
@@ -1092,6 +1128,144 @@ def calendar_refresh() -> dict:
     return st
 
 
+# --------------------------------------------------------------------------- AI summaries (0.9)
+def ai_settings(s: dict | None = None) -> dict:
+    s = s if s is not None else models.load_settings()
+    key = ai_engines.claude_key()
+    model = s.get("claude_model", ai_engines.DEFAULT_CLAUDE_MODEL)
+    return {"engine": s.get("ai_engine", "off"), "auto": bool(s.get("ai_auto", True)),
+            "claude": {"has_key": bool(key), "key": secretstore.masked(key), "model": model,
+                       "models": [{"id": k, "label": v[0], "input": v[1], "output": v[2]} for k, v in ai_engines.CLAUDE_MODELS.items()]}}
+
+
+def _ai_choice() -> tuple[str, str]:
+    st = ai_settings()
+    if st["engine"] == "off":
+        raise HTTPException(400, "Turn on AI summaries in Settings → AI summaries first.")
+    return st["engine"], st["claude"]["model"]
+
+
+def _ai_run(fn):
+    try:
+        return clean(fn())
+    except ai_engines.AIError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/api/ai", dependencies=auth)
+def ai_status() -> dict:
+    return ai_settings() | {"apple": ai_engines.apple_status(), "local": ai_engines.local_status()}
+
+
+@app.post("/api/ai/local/download", dependencies=auth)
+def ai_local_download() -> dict:
+    ok, why = ai_engines.local_supported()
+    if not ok:
+        raise HTTPException(400, why)
+    ai_engines.local_download()
+    return ai_engines.local_status()
+
+
+@app.delete("/api/ai/local/download", dependencies=auth)
+def ai_local_cancel() -> dict:
+    ai_engines.local_cancel()
+    return ai_engines.local_status()
+
+
+@app.delete("/api/ai/local", dependencies=auth)
+def ai_local_delete() -> dict:
+    ai_engines.local_delete()
+    return ai_engines.local_status()
+
+
+class AIIn(BaseModel):
+    kind: str = "brief"          # brief | changes
+    force: bool = False
+    quarter: str = ""
+    vs: str = "yoy"
+    section: str = "mdna"
+
+
+def _ai_inputs(job_id: str, body: AIIn, engine: str) -> tuple[str, str | None, dict | None]:
+    a = _done(job_id)
+    if body.kind == "changes":
+        try:
+            ch = changes.compare(a, body.quarter or a.latest.fq.label, body.vs if body.vs in ("prev", "yoy") else "yoy",
+                                 body.section if body.section in ("mdna", "risk") else "mdna", sec_user_agent())
+        except (KeyError, EdgarError) as exc:
+            raise HTTPException(400, f"Couldn't compare the text ({exc}).")
+        if not ch.get("available"):
+            raise HTTPException(400, ch.get("note") or "There's no earlier filing to compare with.")
+        facts, sentences = ai_summary.changes_facts(clean(ch), engine)
+        return facts, None, sentences
+    r = _facts_result(a)
+    fallback = today.sentence(next((h for h in load_history() if h["ticker"] == a.company.ticker), {}) or {}) or r["verdict"]["label"]
+    return ai_summary.brief_facts(r, engine), fallback, None
+
+
+@app.get("/api/analyses/{job_id}/ai", dependencies=auth)
+def analysis_ai_cached(job_id: str, kind: str = Query("brief", pattern="^(brief|changes)$"), quarter: str = "",
+                       vs: str = "yoy", section: str = "mdna") -> dict:
+    """A summary written earlier for exactly these facts, if any (never generates)."""
+    st = ai_settings()
+    if st["engine"] == "off":
+        return {"summary": None, "engine": "off"}
+    body = AIIn(kind=kind, quarter=quarter, vs=vs, section=section)
+    if kind == "changes":
+        return {"summary": None, "engine": st["engine"]}  # comparing text is slow; the Changes tab asks explicitly
+    facts, _, _ = _ai_inputs(job_id, body, st["engine"])
+    model = st["claude"]["model"] if st["engine"] == "claude" else st["engine"]
+    return clean({"summary": ai_summary.cached(kind, facts, st["engine"], model), "engine": st["engine"]})
+
+
+@app.post("/api/analyses/{job_id}/ai", dependencies=auth)
+def analysis_ai(job_id: str, body: AIIn) -> dict:
+    engine, model = _ai_choice()
+    facts, fallback, sentences = _ai_inputs(job_id, body, engine)
+    return _ai_run(lambda: {"summary": ai_summary.write(body.kind if body.kind in ("brief", "changes") else "brief", facts,
+                                                        engine, model, fallback, sentences, force=body.force)})
+
+
+@app.get("/api/today/ai", dependencies=auth)
+def today_ai_cached() -> dict:
+    st = ai_settings()
+    if st["engine"] == "off":
+        return {"summary": None, "engine": "off"}
+    facts = ai_summary.week_facts(get_today())
+    model = st["claude"]["model"] if st["engine"] == "claude" else st["engine"]
+    return clean({"summary": ai_summary.cached("week", facts, st["engine"], model), "engine": st["engine"]})
+
+
+class ForceIn(BaseModel):
+    force: bool = False
+
+
+@app.post("/api/today/ai", dependencies=auth)
+def today_ai(body: ForceIn) -> dict:
+    engine, model = _ai_choice()
+    facts = ai_summary.week_facts(get_today())
+    return _ai_run(lambda: {"summary": ai_summary.write("week", facts, engine, model, force=body.force)})
+
+
+def _auto_brief(job: "Job") -> None:
+    """With 'write automatically' on, a followed company's new analysis gets its brief in the background."""
+    st = ai_settings()
+    a = job.analysis
+    if st["engine"] == "off" or not st["auto"] or not a or not any(i["ticker"] == a.company.ticker for i in watchlist.load()):
+        return
+    if st["engine"] == "local" and not ai_engines.local_path().exists():
+        return
+
+    def run():
+        try:
+            r = _facts_result(a)
+            fallback = r["verdict"]["label"]
+            ai_summary.write("brief", ai_summary.brief_facts(r, st["engine"]), st["engine"], st["claude"]["model"], fallback)
+        except Exception:  # noqa: BLE001 - a summary is a bonus; the analysis already succeeded
+            pass
+    threading.Thread(target=run, daemon=True, name="ai-auto").start()
+
+
 # --------------------------------------------------------------------------- compare companies
 class CompareIn(BaseModel):
     tickers: list[str]
@@ -1215,9 +1389,19 @@ def selftest() -> None:
     pdf.set_font("Helvetica", size=10)
     pdf.cell(0, 10, "selftest")
     pdf.output()
+    import anthropic  # AI summaries with Claude
+
+    extras = [f"anthropic {anthropic.__version__}"]
+    if sys.platform == "darwin" and platform.machine() == "arm64":  # the open model is built into Apple-silicon apps
+        import llama_cpp
+        extras.append(f"llama.cpp {llama_cpp.__version__}")
+        ai = ai_engines.apple_helper()
+        extras.append(f"Apple AI helper {'bundled' if ai else 'missing'}")
+        if getattr(sys, "frozen", False) and not ai:
+            raise SystemExit("selftest: the Apple Intelligence helper is missing from this Apple-silicon build")
     print(f"selftest ok: engine {__version__}, onnxruntime {onnxruntime.__version__} "
           f"({', '.join(onnxruntime.get_available_providers())}), tokenizers {tokenizers.__version__}, "
-          f"chart {buf.tell()} bytes", flush=True)
+          f"chart {buf.tell()} bytes, {', '.join(extras)}", flush=True)
 
 
 def main(argv: list[str] | None = None) -> None:

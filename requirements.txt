@@ -14,3 +14,4 @@ onnxruntime>=1.18       # runs the sentiment models (FinBERT etc.) on CPU, no Py
 tokenizers>=0.15
 fastapi>=0.110          # local engine for the desktop app
 uvicorn>=0.29
+anthropic>=2.18         # AI summaries with Claude (only with the user's own API key)

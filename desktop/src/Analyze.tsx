@@ -1,4 +1,5 @@
 import { NewsTab } from "./Front";
+import { InBrief } from "./AI";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, openExternal, revealFile, isTauri, getEngine, type Company, type Guide, type HistoryItem, type WatchItem, type JobStatus, type ModelsResponse, type Result } from "./api";
 import { ChartCard, CompanyLogo, Icon, Sparkline } from "./components";
@@ -10,7 +11,7 @@ export type OpenRequest = { company: Company; jobId?: string; tab?: string; at: 
 
 type Props = {
   theme: "light" | "dark"; guide: Guide | null; secOk: boolean;
-  goSettings: () => void; goModels: () => void; openGuide: (key: string) => void;
+  goSettings: () => void; goModels: () => void; openGuide: (key: string) => void; goAI?: () => void;
   openReq: OpenRequest | null; watched: Set<string>; toggleWatch: (ticker: string) => Promise<void>;
   portfolio: WatchItem[]; startCompare: (tickers: string[]) => void;
 };
@@ -22,7 +23,7 @@ const QUARTER_OPTIONS = [
 const TABS = ["Overview", "Financials", "Sentiment", "Changes", "Health", "Insiders", "News", "Sources"] as const;
 type Tab = (typeof TABS)[number];
 
-export default function Analyze({ theme, guide, secOk, goSettings, goModels, openGuide, openReq, watched, toggleWatch, portfolio, startCompare }: Props) {
+export default function Analyze({ theme, guide, secOk, goSettings, goModels, openGuide, openReq, watched, toggleWatch, portfolio, startCompare, goAI }: Props) {
   const [query, setQuery] = useState("AAPL");
   const [picked, setPicked] = useState<Company | null>({ ticker: "AAPL", name: "Apple Inc.", cik: "0000320193" });
   const [matches, setMatches] = useState<Company[]>([]);
@@ -300,7 +301,7 @@ export default function Analyze({ theme, guide, secOk, goSettings, goModels, ope
       {error && !launch && <div className="card error"><b>Something went wrong.</b> {error}</div>}
 
       {result && jobId && <Dashboard r={result} jobId={jobId} watched={watched.has(result.company.ticker)} toggleWatch={toggleWatch}
-        portfolio={portfolio} startCompare={startCompare} tab={tab} setTab={setTab} guide={guide} onExport={exportReport} openGuide={openGuide} />}
+        portfolio={portfolio} startCompare={startCompare} tab={tab} setTab={setTab} guide={guide} onExport={exportReport} openGuide={openGuide} goSettings={goAI ?? goSettings} />}
 
       {toast && (
         <div className="toast">
@@ -330,7 +331,7 @@ function timeAgo(ts: number): string {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, tab, setTab, guide, onExport, openGuide }: { r: Result; jobId: string; watched: boolean; toggleWatch: (t: string) => Promise<void>; portfolio: WatchItem[]; startCompare: (t: string[]) => void; tab: Tab; setTab: (t: Tab) => void; guide: Guide | null; onExport: (k: "pdf" | "html" | "csv") => void; openGuide: (k: string) => void }) {
+function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, tab, setTab, guide, onExport, openGuide, goSettings }: { r: Result; jobId: string; watched: boolean; toggleWatch: (t: string) => Promise<void>; portfolio: WatchItem[]; startCompare: (t: string[]) => void; tab: Tab; setTab: (t: Tab) => void; guide: Guide | null; onExport: (k: "pdf" | "html" | "csv") => void; openGuide: (k: string) => void; goSettings: () => void }) {
   const c = r.charts;
   const [evQ, setEvQ] = useState(r.evidence[0]?.quarter);
   const ev = useMemo(() => r.evidence.find((e) => e.quarter === evQ) ?? r.evidence[0], [r, evQ]);
@@ -381,6 +382,7 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
       <div className="tab-panel">
       {tab === "Overview" && (
         <>
+          <InBrief jobId={jobId} goSettings={goSettings} />
           {r.company.financial && (
             <div className="callout" role="note"><Icon name="help" size={16} />
               <span><b>{r.company.name} is a financial company{r.company.industry ? <> (SEC industry: {r.company.industry})</> : null}.</b> Banks and insurers
@@ -461,7 +463,7 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
         </>
       )}
 
-      {tab === "Changes" && <ChangesTab jobId={jobId} latest={r.latest.label} modelName={r.method.used_model ? r.method.model_name : null} openGuide={openGuide} />}
+      {tab === "Changes" && <ChangesTab jobId={jobId} latest={r.latest.label} modelName={r.method.used_model ? r.method.model_name : null} openGuide={openGuide} goSettings={goSettings} />}
 
       {tab === "Health" && (
         <>

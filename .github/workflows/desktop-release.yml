@@ -19,8 +19,13 @@ permissions:
   contents: write
 
 jobs:
+  apple-ai:
+    # The Apple Intelligence helper needs Xcode 26 (macOS 26 runner); the app builds stay on macOS 15.
+    uses: ./.github/workflows/apple-ai-helper.yml
+
   build:
     name: build (${{ matrix.arch }})
+    needs: apple-ai
     strategy:
       fail-fast: false
       matrix:
@@ -69,10 +74,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Get the Apple Intelligence helper
+        if: matrix.arch == 'arm64'
+        uses: actions/download-artifact@v4
+        with:
+          name: apple-ai-helper
+          path: apple-ai
       - name: Freeze the analysis engine
         run: |
           pip install -r requirements.txt pyinstaller
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            # llama.cpp with Metal for the open AI model (Apple silicon only); compiled here, a few minutes
+            CMAKE_ARGS="-DGGML_METAL=on" pip install "llama-cpp-python==0.3.38"
+          fi
           EP_CODESIGN_IDENTITY="${SIGN_ID:-}" pyinstaller packaging/engine.spec --distpath engine-dist --workpath build/engine --noconfirm
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            install -m 755 apple-ai/ep-apple-ai engine-dist/earningspulse-engine/ep-apple-ai
+          fi
           du -sh engine-dist/earningspulse-engine
       - name: Check every engine binary is signed
         if: env.SIGN == 'true'

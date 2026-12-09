@@ -23,7 +23,7 @@ from datetime import date
 
 import requests
 
-from . import config
+from . import config, secretstore
 
 URL = "https://www.alphavantage.co/query"
 REFRESH_SECONDS = 20 * 3600   # once a day is plenty: dates change rarely, and the free key allows 25 calls a day
@@ -36,33 +36,13 @@ class CalendarError(RuntimeError):
     pass
 
 
-# --------------------------------------------------------------------------- the key
-def _secrets_path():
-    return config.DATA_DIR / "secrets.json"
-
-
+# --------------------------------------------------------------------------- the key (secretstore.py)
 def load_secrets() -> dict:
-    try:
-        return json.loads(_secrets_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return secretstore.load()
 
 
 def save_secret(name: str, value: str | None) -> None:
-    s = load_secrets()
-    if value:
-        s[name] = value
-    else:
-        s.pop(name, None)
-    p = _secrets_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(s, indent=1), encoding="utf-8")
-    try:
-        tmp.chmod(0o600)  # readable by this user only
-    except OSError:
-        pass
-    tmp.replace(p)
+    secretstore.save(name, value)
 
 
 def api_key() -> str:
@@ -73,8 +53,7 @@ def valid_key(key: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9]{8,40}", key or ""))
 
 
-def masked(key: str) -> str:
-    return f"••••{key[-4:]}" if key else ""
+masked = secretstore.masked
 
 
 # --------------------------------------------------------------------------- download + parse

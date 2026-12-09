@@ -486,7 +486,43 @@ July (May–July) falls in Apr–Jun. The head-to-head table uses each company's
 latest analysed quarter and stars the strongest value per row (lowest for debt to
 equity, ignoring negative equity).
 
-## 10. Limitations
+## 10. AI summaries (since 0.9)
+
+AI summaries are optional (Settings → AI summaries, off by default). They are written by one of
+three engines the user chooses:
+
+| Engine | Where it runs | Cost | Notes |
+|---|---|---|---|
+| Apple Intelligence | On the Mac (Apple's Foundation Models framework, macOS 26 with Apple Intelligence on) | Free | A small Swift helper bundled with the Apple-silicon app talks to the system model. Its context window is small, so it gets the compact facts. |
+| Open model | On the Mac (Microsoft Phi-4-mini, MIT licence, 4-bit GGUF, run with llama.cpp) | Free | Apple-silicon Macs; downloaded once (2.49 GB) from a pinned Hugging Face revision and checked against its SHA-256. |
+| Claude | Anthropic's API, with the user's own key | Billed to the key | Claude Opus 5.5 by default (Sonnet 5.5 and Haiku 5.5 selectable); structured JSON output; the numbers and the selected sentences are sent to Anthropic. |
+
+**What the AI sees.** Never the whole filing. It gets the facts EarningsPulse already computed for the
+quarter (the KPIs with each change's direction written out, the "what changed" findings of §7, the red-flag
+checks, insider totals) and a few of the sentences that drove the tone score. For "what changed in the
+text" it gets numbered added, removed and reworded sentences from §8. For the weekly brief on Today it gets
+each followed company's one-line summary, the expected report dates and recent announcements.
+
+**Instructions.** Use only the facts given; every number must appear in them (rounding allowed); no invented
+numbers, dates, names, reasons or forecasts; keep each fact's direction; no investment advice.
+
+**Checking.** Every figure the AI writes (percentages, amounts, scores, counts) must match a figure in the facts
+it was given, allowing for the rounding a person would do ("105.9%" may be written "106%", "$46.7B" as "$47
+billion"); dates must be dates the facts mention. Fiscal-period labels, years and 8-K item numbers are not
+treated as figures. A point that fails is dropped; a headline that fails is replaced by the app's own one-line
+verdict; the summary says how many numbers were left out. The check cannot tell "rose" from "fell", which is
+why each fact's direction is spelled out in words in the facts.
+
+**Cache.** A summary is stored per facts, kind, engine and model, so the same analysis is never summarised (or
+billed) twice; "Rewrite" asks again.
+
+**Estimated Claude cost** shown in Settings assumes about 12,000 input and 900 output tokens per brief at
+Anthropic's list prices (Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50 per million input /
+output tokens); the actual cost is shown under each summary.
+
+---
+
+## 11. Limitations
 
 * Word counts and language models measure *how management writes*, which
   companies manage carefully. Treat tone as one signal among many.

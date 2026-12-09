@@ -32,7 +32,8 @@ def test_every_notes_file_is_complete_and_friendly():
 def test_since_shows_the_versions_you_missed():
     assert [n["version"] for n in whatsnew.since("0.8.1", "0.8.1")] == []
     assert [n["version"] for n in whatsnew.since("0.6.0", "0.8.1")] == ["0.8.1", "0.8.0", "0.7.0"]
-    assert [n["version"] for n in whatsnew.since(None, "0.8.1")] == ["0.8.1", "0.8.0"]  # unknown: this series
+    assert [n["version"] for n in whatsnew.since(None, "0.8.1")] == ["0.8.3", "0.8.2", "0.8.1", "0.8.0", "0.7.0"][2:]  # unknown: this series and the last
+    assert [n["version"] for n in whatsnew.since("0.8.0", "0.8.3")] == ["0.8.3", "0.8.2", "0.8.1"]
     assert whatsnew.image_url("0.5.0", "app-tour.png", "0.6.0").endswith("/v0.6.0/docs/images/app-tour.png")
 
 

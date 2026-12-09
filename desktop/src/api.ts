@@ -154,6 +154,26 @@ export type Settings = {
   alert_kinds: AlertKind[];
   whatsnew_seen: string | null;
   calendar: CalendarStatus;
+  ai: AISettingsInfo;
+};
+
+export type AISettingsInfo = {
+  engine: "off" | "apple" | "local" | "claude"; auto: boolean;
+  claude: { has_key: boolean; key: string; model: string; models: { id: string; label: string; input: number; output: number }[] };
+};
+export type AIStatus = AISettingsInfo & {
+  apple: { available: boolean; reason: string | null };
+  local: { supported: boolean; reason: string | null; installed: boolean; size: number; name: string; license: string; page: string;
+    download: { status: "downloading" | "verifying" | "done" | "error" | "cancelled" | null; done: number; total: number; error: string; rate: number } | null };
+};
+export type AIPoint = {
+  text: string; signal: "positive" | "negative" | "neutral" | "watch"; sources?: string[]; title?: string;
+  sentences?: { kind: "added" | "removed" | "reworded"; text: string; before?: string | null }[];
+};
+export type AISummary = {
+  kind: "brief" | "changes" | "week"; created: number; checked: boolean; removed: string[]; cached?: boolean;
+  headline?: string | null; headline_replaced?: boolean; points?: AIPoint[]; summary?: string | null;
+  meta: { engine: "apple" | "local" | "claude"; label: string; seconds?: number; cost?: number | null; model?: string };
 };
 
 export type CalendarStatus = { has_key: boolean; key: string; companies: number; updated: number | null; error: string | null; horizon: string };

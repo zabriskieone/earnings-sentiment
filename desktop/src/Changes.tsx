@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChangesBrief } from "./AI";
 import { api, openExternal, type ChangeItem, type ChangesResponse } from "./api";
 import { Icon } from "./components";
 
@@ -10,7 +11,7 @@ const TAG_LABEL: Record<string, string> = {
 type List = "added" | "reworded" | "removed";
 const PAGE = 40;
 
-export default function ChangesTab({ jobId, latest, modelName, openGuide }: { jobId: string; latest: string; modelName: string | null; openGuide: (k: string) => void }) {
+export default function ChangesTab({ jobId, latest, modelName, openGuide, goSettings }: { jobId: string; latest: string; modelName: string | null; openGuide: (k: string) => void; goSettings: () => void }) {
   const [quarter, setQuarter] = useState(latest);
   const [vs, setVs] = useState<"yoy" | "prev">("yoy");
   const [section, setSection] = useState<"mdna" | "risk">("mdna");
@@ -46,6 +47,8 @@ export default function ChangesTab({ jobId, latest, modelName, openGuide }: { jo
   const pct = (n: number) => (c && c.new_total ? (100 * n) / c.new_total : 0);
 
   return (
+    <>
+    <ChangesBrief jobId={jobId} quarter={quarter} vs={vs} section={section} goSettings={goSettings} />
     <div className="card changes">
       <div className="card-head wrap">
         <div>
@@ -129,6 +132,7 @@ export default function ChangesTab({ jobId, latest, modelName, openGuide }: { jo
         </div>
       )}
     </div>
+    </>
   );
 }
 

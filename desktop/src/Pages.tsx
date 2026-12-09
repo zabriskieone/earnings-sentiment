@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, copyText, getEngine, isTauri, openExternal, pickBackupFile, pickFolder, revealFile, TEXT_SCALES, useDataDir, type Guide, type Settings, type Storage, type UpdateInfo, type Notes } from "./api";
 import { NotesView, VersionHistory } from "./WhatsNew";
+import { AISettings } from "./AI";
 import { SHORTCUTS } from "./Extras";
 import { Icon, fmtBytes } from "./components";
 
@@ -385,6 +386,7 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
     { id: "identity", name: "SEC identity", icon: "user", status: settings?.sec_user_agent_valid ? "Set · sent only to sec.gov" : "Needed to analyse", warn: !settings?.sec_user_agent_valid },
     { id: "appearance", name: "Appearance", icon: "sun", status: `${cap(theme)} · ${cap(glass)} glass` },
     { id: "models", name: "Tone models", icon: "models", status: settings?.active_model ? (settings.active_model_name || settings.active_model) : "Word list only" },
+    { id: "ai", name: "AI summaries", icon: "spark", status: settings?.ai ? ({ off: "Off", apple: "Apple Intelligence", local: "Open model on this Mac", claude: "Claude (your key)" } as const)[settings.ai.engine] : "Off" },
     { id: "data", name: "Data sources", icon: "pulse", status: cal?.has_key ? (cal.error ? "Earnings calendar: needs attention" : "Confirmed earnings dates") : "Earnings dates estimated", warn: !!(cal?.has_key && cal.error) },
     { id: "storage", name: "Storage", icon: "folder", status: `${fmtBytes(total)} in total` },
     { id: "backup", name: "Backup", icon: "download", status: sinceText(settings?.last_backup), warn: !settings?.last_backup },
@@ -513,6 +515,7 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
         {logFile && <p className="muted small">Engine log: <code>{logFile}</code></p>}
       </div>
           </>)}
+          {sec === "ai" && <AISettings settings={settings} onSaved={onSaved} />}
           {sec === "data" && (<>
       <div className="card setting">
         <div className="card-head"><h3>Confirmed earnings dates</h3>

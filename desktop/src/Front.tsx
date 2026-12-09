@@ -5,6 +5,7 @@ import {
   type Settings, type TodayCompany, type TodayResponse, type WeekDay,
 } from "./api";
 import { CompanyLogo, Icon } from "./components";
+import { WeekBrief } from "./AI";
 
 // v0.8 "front door": Today, Discover, Alerts, the News tab and the first-run Welcome.
 
@@ -122,6 +123,8 @@ export function TodayPage({ open, goDiscover, goPortfolio, goAlerts, goSettings,
           </button>
         ) : <div className="card latest-card"><p className="muted">No analysis yet.</p></div>}
       </div>
+
+      <WeekBrief version={version} />
 
       <div className="front-grid">
         <section>

@@ -819,3 +819,37 @@ button.list-row:hover b { color: var(--accent); }
 /* Portfolio: space between the table and the Alerts card; a small "New" tag that doesn't stretch */
 .portfolio > .card + .card { margin-top: 14px; }
 .pf-co .badge { align-self: flex-start; justify-self: start; display: inline-block; width: fit-content; max-width: fit-content; background: rgba(217, 130, 43, 0.14); color: var(--amber); font-weight: 700; }
+
+/* ---------------------------------------------------------------- 0.9 AI summaries */
+.ai-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: 18px; background: var(--card);
+  border: 1px solid var(--line); box-shadow: var(--shadow); }
+.ai-card::before { content: ""; position: absolute; inset: 0; border-radius: 18px; padding: 1px; pointer-events: none;
+  background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.65), rgba(217, 130, 43, 0.55));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.ai-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.ai-headline { margin: 2px 0 0; font-size: 20px; font-weight: 650; line-height: 1.3; letter-spacing: -0.012em; }
+.ai-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.ai-list li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; font-size: 14.5px; line-height: 1.45; }
+.ai-dot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 11px; font-weight: 700; background: var(--card-2); color: var(--ink-2); }
+.ai-dot.up { background: rgba(21, 128, 61, 0.12); color: var(--pos); } .ai-dot.down { background: rgba(194, 65, 12, 0.12); color: var(--neg); }
+.ai-dot.warn { background: rgba(217, 130, 43, 0.15); color: var(--amber); }
+.ai-src { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--card-2); color: var(--muted); vertical-align: 1px; }
+.ai-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ai-foot .muted { flex: 1; min-width: 220px; }
+.okline, .warnline { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--pos); }
+.warnline { color: var(--amber); }
+.ai-off, .ai-ask { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px; }
+.ai-off .muted { flex: 1; min-width: 260px; } .ai-ask { flex-direction: column; align-items: stretch; }
+.ai-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.ai-theme { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; background: var(--card-2); font-size: 14px; }
+.ai-theme b { display: flex; gap: 6px; align-items: center; }
+.ai-quote { border-left: 3px solid var(--accent); padding-left: 9px; font-size: 13px; color: var(--ink-2); }
+.ai-quote.removed { border-color: var(--neg); opacity: 0.85; } .ai-quote.reworded { border-color: var(--amber); }
+.engines { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.eng { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); }
+.eng.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.eng .row { gap: 10px; flex-wrap: wrap; }
+.eng-note { padding-left: 30px; }
+.radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--card); padding: 0; flex: none; }
+.radio.on { border: 5px solid var(--accent); } .radio:disabled { opacity: 0.4; cursor: not-allowed; }
+.key-input { flex: 1; min-width: 220px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }

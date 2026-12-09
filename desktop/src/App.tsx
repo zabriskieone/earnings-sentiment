@@ -302,7 +302,7 @@ export default function App() {
           version={alerts.length * 1000 + (watch?.batch.done ?? 0) + (watch?.items.length ?? 0) * 7} />}
         {page === "discover" && <DiscoverPage open={openCompany} watched={watched} toggleWatch={toggleWatch} secOk={!!settings?.sec_user_agent_valid} goSettings={() => setPage("settings")} />}
         {page === "alerts" && <AlertsPage alerts={alerts} reload={loadWatch} open={openCompany} settings={settings} onSettings={setSettings} />}
-        {page === "analyze" && <Analyze theme={theme} guide={guide} secOk={!!settings?.sec_user_agent_valid}
+        {page === "analyze" && <Analyze theme={theme} guide={guide} secOk={!!settings?.sec_user_agent_valid} goAI={() => showMe("settings:ai")}
           goSettings={() => setPage("settings")} goModels={() => setPage("models")} openGuide={openGuide}
           openReq={openReq} watched={watched} toggleWatch={toggleWatch} portfolio={watch?.items ?? []} startCompare={startCompare} />}
         {page === "compare" && <ComparePage tickers={compareSet} theme={theme} guide={guide} openGuide={openGuide}

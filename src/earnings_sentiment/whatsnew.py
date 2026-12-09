@@ -36,15 +36,16 @@ def for_version(version: str) -> dict | None:
 def since(seen: str | None, current: str = __version__) -> list[dict]:
     """Notes to show after an update: versions newer than `seen`, up to the running one.
 
-    With no record of what was seen (people updating from before 0.8.1), show the current
-    feature series (e.g. 0.8.0 and 0.8.1), which is what most of them just got.
+    With no record of what was seen (people updating from 0.8.0 or earlier, which didn't record it), show
+    this feature series and the one before (e.g. 0.8.x and 0.9.x): most of them just jumped from there.
     """
     cur = parse_version(current)
     notes = [n for n in load_all() if parse_version(n["version"]) <= cur]
     if seen:
         s = parse_version(seen)
         return [n for n in notes if parse_version(n["version"]) > s]
-    return [n for n in notes if parse_version(n["version"])[:2] == cur[:2]]
+    prev = (cur[0], cur[1] - 1) if len(cur) > 1 and cur[1] > 0 else cur[:2]
+    return [n for n in notes if parse_version(n["version"])[:2] in (cur[:2], prev)]
 
 
 def image_url(version: str, image: str, tag: str | None = None) -> str:

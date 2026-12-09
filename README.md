@@ -37,6 +37,13 @@ every quarterly result a company files with the US SEC and shows:
   and the Portfolio table: earnings manipulation (Beneish M-Score), financial distress
   (Altman Z″, no share price needed) and earnings quality (accruals), each showing
   what drives it. Not applied to banks and insurers.
+* **AI summaries** *(0.9, optional)*: a short plain-English brief at the top of every
+  company, a summary of what changed in its text, and a weekly brief on Today. Written
+  free and privately on your Mac by **Apple Intelligence** (macOS 26) or an **open model**
+  (Microsoft Phi-4-mini, downloaded once), or by **Claude** with your own Anthropic key.
+  The AI only sees numbers EarningsPulse already worked out plus a few filing sentences,
+  and **every number it writes is checked** against them before you see it
+  ([how](docs/METHODOLOGY.md#10-ai-summaries-since-09)).
 * **Confirmed earnings dates** *(0.8.3, optional)*: there's no official earnings calendar,
   so dates are estimated from each company's own calendar a year earlier. Paste a free
   [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key in Settings → Data
@@ -334,6 +341,7 @@ packaging/engine.spec          PyInstaller recipe that bundles the Python engine
 tools/export_models.py         builds the ONNX sentiment models published on GitHub Releases
 tools/release_notes.py         turns a version's What's new file into its GitHub release page
 tools/whatsnew_thumbs.py       small offline screenshots for the in-app What's new sheet
+packaging/apple-ai/            Swift helper that talks to Apple Intelligence (built with Xcode 26)
 install.sh / install.ps1       one-line installers for the browser version (Mac/Linux, Windows)
 start.sh / start.bat           launchers (also "Start EarningsPulse.command" for macOS Finder)
 app.py                         Streamlit dashboard
@@ -351,6 +359,10 @@ src/earnings_sentiment/
   compare.py                   side-by-side comparison by calendar quarter
   support.py                   update check, backup/restore, diagnostics
   whatsnew.py, whatsnew/       release notes, one JSON file per version (app + GitHub page)
+  ai_summary.py                AI summaries: facts, prompts, checking, cache
+  ai_engines.py                Apple Intelligence, open model (llama.cpp), Claude
+  numcheck.py                  checks every number an AI summary writes against its facts
+  secretstore.py               API keys, kept out of settings, backups and diagnostics
   news.py                      company news from 8-K filings, expected report dates
   discover.py                  Discover rankings (XBRL frames), just filed, expected this week
   today.py                     Today screen sentences and summary

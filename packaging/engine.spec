@@ -17,11 +17,23 @@ hiddenimports = []
 hiddenimports += collect_submodules("uvicorn")       # uvicorn picks protocol/loop modules at run time
 hiddenimports += collect_submodules("earnings_sentiment")
 hiddenimports += ["plotly.validators", "onnxruntime", "tokenizers"]
+hiddenimports += collect_submodules("anthropic")      # AI summaries with Claude
+
+binaries = []
+try:  # llama.cpp for the open AI model: installed only in Apple-silicon builds
+    import llama_cpp  # noqa: F401
+    from PyInstaller.utils.hooks import collect_dynamic_libs
+    datas += collect_data_files("llama_cpp")
+    binaries += collect_dynamic_libs("llama_cpp")
+    hiddenimports += collect_submodules("llama_cpp")
+except ImportError:
+    pass
 
 a = Analysis(
     [os.path.join(SPECPATH, "engine_main.py")],
     pathex=[SRC],
     datas=datas,
+    binaries=binaries,
     hiddenimports=hiddenimports,
     excludes=["torch", "transformers", "streamlit", "pyarrow", "fastparquet", "scipy", "sqlalchemy", "openpyxl", "numba", "tkinter", "IPython", "pytest", "notebook",
               "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_tkagg", "PyQt5", "PySide6"],
