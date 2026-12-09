@@ -1,0 +1,28 @@
+# Builds the Apple Intelligence helper (packaging/apple-ai) on a macOS 26 machine with Xcode 26, to check it
+# compiles. The release workflow builds and signs it the same way.
+name: apple-ai-helper
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the helper
+        working-directory: packaging/apple-ai
+        run: |
+          xcodebuild -version
+          swift --version
+          swift build -c release --arch arm64
+          BIN="$(swift build -c release --arch arm64 --show-bin-path)/ep-apple-ai"
+          file "$BIN"
+          "$BIN" --check || true
+          mkdir -p "$GITHUB_WORKSPACE/out" && cp "$BIN" "$GITHUB_WORKSPACE/out/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-ai-helper
+          path: out/ep-apple-ai
