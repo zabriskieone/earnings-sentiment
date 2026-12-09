@@ -1,3 +1,3 @@
 """Quarterly earnings sentiment & financial health analysis from SEC filings."""
 
-__version__ = "0.8.2"
+__version__ = "0.8.3"

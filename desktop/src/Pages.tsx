@@ -215,6 +215,30 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
   const [diag, setDiag] = useState("");
   const [diagMsg, setDiagMsg] = useState("");
   const [checking, setChecking] = useState(false);
+  const [avKey, setAvKey] = useState("");
+  const [avBusy, setAvBusy] = useState(false);
+  const [avMsg, setAvMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const cal = settings?.calendar;
+  const saveAvKey = async (key: string) => {
+    setAvBusy(true); setAvMsg(null);
+    try {
+      const s = await api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ alpha_vantage_key: key }) });
+      onSaved(s); setAvKey("");
+      setAvMsg(!key ? { ok: true, text: "Key removed. Dates are estimated again." }
+        : s.calendar.error ? { ok: false, text: s.calendar.error }
+        : { ok: true, text: `Connected: confirmed dates for ${s.calendar.companies.toLocaleString()} companies.` });
+    } catch (e: any) { setAvMsg({ ok: false, text: String(e.message || e) }); }
+    setAvBusy(false);
+  };
+  const refreshCalendar = async () => {
+    setAvBusy(true); setAvMsg(null);
+    try {
+      await api("/api/calendar/refresh", { method: "POST" });
+      onSaved(await api<Settings>("/api/settings"));
+      setAvMsg({ ok: true, text: "Calendar updated." });
+    } catch (e: any) { setAvMsg({ ok: false, text: String(e.message || e) }); }
+    setAvBusy(false);
+  };
   const restoreInput = useRef<HTMLInputElement>(null);
 
   async function backupNow() {
@@ -361,6 +385,7 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
     { id: "identity", name: "SEC identity", icon: "user", status: settings?.sec_user_agent_valid ? "Set · sent only to sec.gov" : "Needed to analyse", warn: !settings?.sec_user_agent_valid },
     { id: "appearance", name: "Appearance", icon: "sun", status: `${cap(theme)} · ${cap(glass)} glass` },
     { id: "models", name: "Tone models", icon: "models", status: settings?.active_model ? (settings.active_model_name || settings.active_model) : "Word list only" },
+    { id: "data", name: "Data sources", icon: "pulse", status: cal?.has_key ? (cal.error ? "Earnings calendar: needs attention" : "Confirmed earnings dates") : "Earnings dates estimated", warn: !!(cal?.has_key && cal.error) },
     { id: "storage", name: "Storage", icon: "folder", status: `${fmtBytes(total)} in total` },
     { id: "backup", name: "Backup", icon: "download", status: sinceText(settings?.last_backup), warn: !settings?.last_backup },
     { id: "help", name: "Help", icon: "help", status: "Tour, diagnostics, shortcuts" },
@@ -486,6 +511,40 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
           ))}
         </div>
         {logFile && <p className="muted small">Engine log: <code>{logFile}</code></p>}
+      </div>
+          </>)}
+          {sec === "data" && (<>
+      <div className="card setting">
+        <div className="card-head"><h3>Confirmed earnings dates</h3>
+          {cal?.has_key ? <span className={`pill ${cal.error ? "warn" : "up"}`}>{cal.error ? "Needs attention" : "On"}</span> : <span className="pill">Off</span>}</div>
+        <p className="muted">There's no official earnings calendar: the SEC doesn't publish future reporting dates. Without a key, EarningsPulse
+          estimates each date from when the company reported a year earlier. With a free <b>Alpha Vantage</b> key it downloads their
+          earnings calendar once a day (every scheduled US report for the next 3 months, in one request) and marks those dates
+          <b> confirmed</b>.</p>
+        <p className="muted small">The free key is for personal, non-commercial use under Alpha Vantage's terms and allows 25 requests a day;
+          EarningsPulse uses one. The key is kept on this Mac only: not in settings backups or diagnostics, and sent only to alphavantage.co.</p>
+        {cal?.has_key ? (
+          <div className="col" style={{ gap: 8 }}>
+            <span>Key {cal.key} · {cal.companies ? `${cal.companies.toLocaleString()} companies scheduled` : "not downloaded yet"}
+              {cal.updated ? <span className="muted small"> · updated {new Date(cal.updated * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span> : null}</span>
+            {cal.error && <div className="callout"><Icon name="help" size={16} /> {cal.error}</div>}
+            <div className="row">
+              <button className="btn" onClick={refreshCalendar} disabled={avBusy}><Icon name="refresh" size={15} /> {avBusy ? "Updating…" : "Update now"}</button>
+              <button className="btn ghost danger" onClick={() => saveAvKey("")} disabled={avBusy}><Icon name="trash" size={15} /> Remove key</button>
+            </div>
+          </div>
+        ) : (
+          <div className="col" style={{ gap: 8 }}>
+            <div className="row">
+              <input type="password" value={avKey} onChange={(e) => setAvKey(e.target.value)} placeholder="Paste your Alpha Vantage key" aria-label="Alpha Vantage key"
+                autoComplete="off" spellCheck={false} style={{ flex: 1, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--card)" }}
+                onKeyDown={(e) => { if (e.key === "Enter" && avKey.trim()) saveAvKey(avKey.trim()); }} />
+              <button className="btn primary" onClick={() => saveAvKey(avKey.trim())} disabled={avBusy || !avKey.trim()}>{avBusy ? "Checking…" : "Connect"}</button>
+            </div>
+            <button className="link-btn" onClick={() => openExternal("https://www.alphavantage.co/support/#api-key")}>Get a free key from Alpha Vantage <Icon name="external" size={12} /></button>
+          </div>
+        )}
+        {avMsg && <p className={avMsg.ok ? "ok small" : "error small"}>{avMsg.text}</p>}
       </div>
           </>)}
           {sec === "backup" && (<>

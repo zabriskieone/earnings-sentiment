@@ -32,7 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, changes, charts, compare, config, discover, explain, logos, models, news, redflags, support, today, watchlist, whatsnew
+from . import __version__, changes, charts, compare, config, discover, earnings_calendar, explain, logos, models, news, redflags, support, today, watchlist, whatsnew
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError, Filing
 from datetime import date
@@ -92,6 +92,7 @@ class SettingsIn(BaseModel):
     welcome_done: bool | None = None
     alert_kinds: list[str] | None = None
     whatsnew_seen: str | None = None
+    alpha_vantage_key: str | None = None  # "" removes it; stored in secrets.json, never in settings.json
 
 
 ALERT_KINDS = ("results", "report", "flag", "news")  # what can raise a Mac notification
@@ -122,6 +123,7 @@ def get_settings() -> dict:
             "text_scale": s.get("text_scale", 1.0), "tour_done": bool(s.get("tour_done", False)),
             "glass": s.get("glass", "frosted"), "last_backup": s.get("last_backup"), "version": __version__,
             "welcome_done": bool(s.get("welcome_done", False)), "whatsnew_seen": s.get("whatsnew_seen"),
+            "calendar": earnings_calendar.status(),
             "alert_kinds": s.get("alert_kinds", list(ALERT_KINDS)),
             "active_model_name": models.display_name(models.active_model()) if models.active_model() else None,
             "data_dir": str(config.DATA_DIR)}
@@ -153,6 +155,17 @@ def put_settings(body: SettingsIn) -> dict:
         changes["glass"] = body.glass
     if body.welcome_done is not None:
         changes["welcome_done"] = bool(body.welcome_done)
+    if body.alpha_vantage_key is not None:
+        key = body.alpha_vantage_key.strip()
+        if key and not earnings_calendar.valid_key(key):
+            raise HTTPException(400, "That doesn't look like an Alpha Vantage key (letters and numbers, from alphavantage.co).")
+        earnings_calendar.save_secret("alpha_vantage_key", key or None)
+        _expected_cache.clear()
+        if key:
+            try:
+                earnings_calendar.refresh(force=True)
+            except earnings_calendar.CalendarError as exc:
+                earnings_calendar.record_error(str(exc))
     if body.whatsnew_seen is not None and re.fullmatch(r"\d+\.\d+\.\d+", body.whatsnew_seen):
         changes["whatsnew_seen"] = body.whatsnew_seen
     if body.alert_kinds is not None:
@@ -555,11 +568,13 @@ def diagnostics() -> dict:
         "Latest release": upd.get("latest", "not checked"),
         "Theme / text size": f"{s.get('theme', 'system')} / {s.get('text_scale', 1.0)}",
     }
-    return {"text": support.diagnostics(extra, [name, email, *name.split()])}
+    extra["Confirmed earnings dates"] = "on" if earnings_calendar.api_key() else "off"
+    secrets = [v for v in earnings_calendar.load_secrets().values() if isinstance(v, str) and v]
+    return {"text": support.diagnostics(extra, [name, email, *name.split(), *secrets])}
 
 
 # --------------------------------------------------------------------------- storage
-MOVABLE = ("cache", "models", "summaries", "backups", "settings.json", "history.json", "watchlist.json", "alerts.json")
+MOVABLE = ("cache", "models", "summaries", "backups", "settings.json", "secrets.json", "history.json", "watchlist.json", "alerts.json")
 
 
 def _size(path) -> int:
@@ -949,7 +964,30 @@ def _news_model() -> str | None:
 _expected_cache: dict[str, tuple[float, dict | None]] = {}
 
 
+def _calendar_tick() -> None:
+    """Refresh the confirmed-dates calendar in the background when it's a day old (only with a key)."""
+    if not earnings_calendar.api_key() or getattr(_calendar_tick, "busy", False):
+        return
+    st = earnings_calendar.status()
+    if st["updated"] and time.time() - st["updated"] < earnings_calendar.REFRESH_SECONDS:
+        return
+
+    def run():
+        _calendar_tick.busy = True
+        try:
+            earnings_calendar.refresh()
+            _expected_cache.clear()
+        except earnings_calendar.CalendarError as exc:
+            earnings_calendar.record_error(str(exc))
+        finally:
+            _calendar_tick.busy = False
+    threading.Thread(target=run, daemon=True, name="calendar").start()
+
+
 def _expected(client: EdgarClient, ticker: str, cik: str) -> dict | None:
+    sure = earnings_calendar.confirmed(ticker)
+    if sure:
+        return sure
     hit = _expected_cache.get(ticker)
     if hit and time.time() - hit[0] < 6 * 3600:
         return hit[1]
@@ -963,6 +1001,7 @@ def _expected(client: EdgarClient, ticker: str, cik: str) -> dict | None:
 
 @app.get("/api/today", dependencies=auth)
 def get_today() -> dict:
+    _calendar_tick()
     cos = _watched()
     for c in cos:
         c["name_short"] = today.short_name(c.get("name") or c["ticker"])
@@ -1012,9 +1051,10 @@ def company_news(ticker: str, days: int = Query(365, ge=30, le=1100), tone: bool
         raise HTTPException(404, str(exc))
     items = news.company_news(client, co.cik, days=days, limit=40, headlines=12,
                               tone_model=_news_model(), score=8 if tone else 0)
+    expected = earnings_calendar.confirmed(co.ticker) or news.expected_results(client.filings(co.cik))
     toned = [i for i in items if i["results"] and i["tone"] is not None]
     return clean({"ticker": co.ticker, "name": co.name, "items": items,
-                  "expected": news.expected_results(client.filings(co.cik)),
+                  "expected": expected,
                   "results_tone": [{"date": i["date"], "tone": i["tone"]} for i in reversed(toned[:4])],
                   "method": "AI model" if _news_model() else "word list"})
 
@@ -1032,7 +1072,24 @@ def discover_just_filed(universe: str = Query("large", pattern="^(large|all)$"))
 
 @app.get("/api/discover/week", dependencies=auth)
 def discover_week(universe: str = Query("large", pattern="^(large|all)$")) -> list[dict]:
-    return clean(discover.expected_week(_sec(), universe=universe))
+    _calendar_tick()
+    return clean(discover.expected_week(_sec(), universe=universe, confirmed=earnings_calendar.table()))
+
+
+@app.get("/api/calendar", dependencies=auth)
+def calendar_status() -> dict:
+    return earnings_calendar.status()
+
+
+@app.post("/api/calendar/refresh", dependencies=auth)
+def calendar_refresh() -> dict:
+    try:
+        st = earnings_calendar.refresh(force=True)
+    except earnings_calendar.CalendarError as exc:
+        earnings_calendar.record_error(str(exc))
+        raise HTTPException(400, str(exc))
+    _expected_cache.clear()
+    return st
 
 
 # --------------------------------------------------------------------------- compare companies

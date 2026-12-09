@@ -37,6 +37,11 @@ every quarterly result a company files with the US SEC and shows:
   and the Portfolio table: earnings manipulation (Beneish M-Score), financial distress
   (Altman Z″, no share price needed) and earnings quality (accruals), each showing
   what drives it. Not applied to banks and insurers.
+* **Confirmed earnings dates** *(0.8.3, optional)*: there's no official earnings calendar,
+  so dates are estimated from each company's own calendar a year earlier. Paste a free
+  [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key in Settings → Data
+  sources and the app downloads every scheduled US earnings date once a day and marks them
+  **confirmed**. The key stays on your Mac (not in backups or diagnostics).
 * **What's new** *(0.8.1)*: after each update the app shows a short page of highlights
   with pictures and a **Show me** button for each; the update banner previews the next
   version's highlights before you download; Settings → Updates lists every version.
@@ -349,6 +354,7 @@ src/earnings_sentiment/
   news.py                      company news from 8-K filings, expected report dates
   discover.py                  Discover rankings (XBRL frames), just filed, expected this week
   today.py                     Today screen sentences and summary
+  earnings_calendar.py         optional confirmed earnings dates (Alpha Vantage, your own key)
   redflags.py                  Beneish M-Score, Altman Z″, accruals
   custom_models.py             add your own model: fetch, check, time, compare
   insiders.py                  insider trades from SEC Form 4

@@ -19,6 +19,7 @@ produced, with references so each step can be checked. The goal is
 | Narrative text | The 10-Q / 10-K primary document, and Exhibit 99.1 of the Item 2.02 8-K | Downloaded from `www.sec.gov/Archives` |
 | Company announcements | 8-K filings in the filing history (their declared items) and Exhibit 99 press releases | News tab, Today, Alerts (since 0.8) |
 | Cross-company figures | `https://data.sec.gov/api/xbrl/frames/us-gaap/<tag>/USD/CY####Q#.json` | Discover rankings: one value per company per calendar quarter (since 0.8) |
+| Confirmed earnings dates (optional) | Alpha Vantage `EARNINGS_CALENDAR` (CSV, next 3 months), with the user's own free key | Once a day; personal, non-commercial licence (since 0.8.3) |
 | Latest filings | `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent` (Atom) and the daily form indexes under `www.sec.gov/Archives/edgar/daily-index/` | Discover "Just filed" and "Expected this week" (since 0.8) |
 | Company logos (display only) | `https://financialmodelingprep.com/image-stock/<TICKER>.png` | Only the ticker is sent; cached in `data/cache/logos`; monogram fallback. Logos are trademarks of their owners |
 
@@ -388,6 +389,19 @@ dates are used instead. Dates are always labelled "expected" and can move by a
 few days. Discover's "Expected this week" uses the SEC daily form index for the
 same weekdays a year earlier: large companies that filed a 10-Q or 10-K then are
 listed as likely to report.
+
+There is no official, central US earnings calendar: the SEC does not publish
+future reporting dates and each company announces its own. Since 0.8.3, a free
+Alpha Vantage key (Settings → Data sources) adds **confirmed** dates: their
+`EARNINGS_CALENDAR` endpoint returns every scheduled US earnings report for the
+next three months in one CSV request
+(<https://www.alphavantage.co/documentation/#earnings-calendar>), downloaded at
+most once a day. Confirmed dates replace the estimates wherever they exist, with
+"before the market opens" or "after the market closes" when the calendar says
+so. The free key is licensed for personal, non-commercial use
+(<https://www.alphavantage.co/terms_of_service>), which is why it is optional and
+each person's own. The key is stored in `secrets.json` in the data folder, never
+in settings, backups or diagnostics, and is sent only to alphavantage.co.
 
 ### 6.8 Discover rankings (since 0.8)
 

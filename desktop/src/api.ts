@@ -153,7 +153,10 @@ export type Settings = {
   welcome_done: boolean;
   alert_kinds: AlertKind[];
   whatsnew_seen: string | null;
+  calendar: CalendarStatus;
 };
+
+export type CalendarStatus = { has_key: boolean; key: string; companies: number; updated: number | null; error: string | null; horizon: string };
 
 export type Highlight = { title: string; text: string; image?: string; image_tag?: string; image_url?: string; open?: string };
 export type Notes = { version: string; date: string; title: string; summary: string; highlights: Highlight[]; improvements: string[]; fixes: string[] };
@@ -389,7 +392,16 @@ export const ALERT_KIND_LABEL: Record<AlertKind, string> = { results: "Results",
 
 // ---- today, news, discover (v0.8)
 export type TodayCompany = WatchItem & { name_short: string; sentence: string | null };
-export type Expected = { date: string; basis: string; from: string; confidence: "high" | "medium" | "low" };
+export type Expected = {
+  date: string; basis: string; from: string | null; confidence: "confirmed" | "high" | "medium" | "low";
+  source?: string; time?: string | null; fiscal_end?: string | null;
+};
+/** "Thu 28 Jan, after market close" style note for a confirmed date. */
+export function whenOfDay(t?: string | null): string {
+  if (!t) return "";
+  const s = t.toLowerCase();
+  return s.includes("pre") || s.includes("before") ? "before the market opens" : s.includes("post") || s.includes("after") ? "after the market closes" : "";
+}
 export type NewsItem = {
   date: string; accession: string; url: string; title: string; main_item: string | null; items: ItemLabel[];
   important: boolean; results: boolean; headline: string | null; document_url: string | null; tone: number | null;
@@ -408,7 +420,8 @@ export type NewsResponse = {
 export type LeaderItem = { rank: number; cik: string; ticker: string; name: string; value: number; revenue?: number; margin?: number; net_income?: number };
 export type LeadersResponse = { metric: "growth" | "margin" | "profit"; label: string; universe: "large" | "all"; period: string; compared_with: string; companies_ranked: number; items: LeaderItem[] };
 export type JustFiled = { ticker: string | null; name: string; form: string; kind: string; time: string | null; url: string | null; cik: string; items?: ItemLabel[] };
-export type WeekDay = { date: string; weekday: string; companies: { ticker: string; name: string; form: string; last_year: string }[] };
+export type WeekDay = { date: string; weekday: string; confirmed?: boolean;
+  companies: { ticker: string; name: string; form: string | null; last_year: string | null; confirmed?: boolean; time?: string | null }[] };
 
 /** "8 Dec" / "Thu 10 Dec" from an ISO date, in the user's locale order. */
 export function shortDate(iso: string, weekday = false): string {

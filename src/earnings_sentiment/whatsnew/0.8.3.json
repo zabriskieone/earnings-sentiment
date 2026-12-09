@@ -1,0 +1,15 @@
+{
+  "version": "0.8.3",
+  "date": "2026-12-09",
+  "title": "Confirmed earnings dates",
+  "summary": "Know exactly when your companies report, not just roughly. Add a free key once and the dates turn from expected to confirmed.",
+  "highlights": [
+    {"title": "Confirmed dates with a free key", "text": "Paste a free Alpha Vantage key in Settings → Data sources. Once a day the app downloads every scheduled US earnings date for the next three months.", "image": "app-calendar.png", "open": "settings:data"},
+    {"title": "Before or after the market", "text": "Today, Discover and each company's News tab mark confirmed dates and say whether results come before the market opens or after it closes.", "open": "today"}
+  ],
+  "improvements": [
+    "Without a key nothing changes: dates are estimated from each company's calendar a year earlier",
+    "The key stays on your Mac: not in backups, not in diagnostics"
+  ],
+  "fixes": []
+}

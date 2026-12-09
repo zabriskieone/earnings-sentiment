@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ALERT_KIND_LABEL, alertText, alertTitle, api, openExternal, shortDate, shortName,
+  ALERT_KIND_LABEL, alertText, alertTitle, api, openExternal, shortDate, shortName, whenOfDay,
   type Alert, type AlertKind, type Company, type JustFiled, type LeadersResponse, type NewsResponse,
   type Settings, type TodayCompany, type TodayResponse, type WeekDay,
 } from "./api";
@@ -139,10 +139,11 @@ export function TodayPage({ open, goDiscover, goPortfolio, goAlerts, goSettings,
             <div className="card list-card">
               {d.soon.length === 0 ? <p className="muted small">No dates yet. They appear once the SEC filing history has loaded.</p> :
                 d.soon.map((s) => (
-                  <button key={s.ticker} className="list-row" onClick={() => open(s)} title={`Estimated from the ${s.basis} on ${s.from}, a year earlier`}>
+                  <button key={s.ticker} className="list-row" onClick={() => open(s)}
+                    title={s.confidence === "confirmed" ? `Scheduled date from ${s.source ?? "the earnings calendar"}` : `Estimated from the ${s.basis} on ${s.from}, a year earlier`}>
                     <CompanyLogo ticker={s.ticker} size={30} />
-                    <span className="grow"><b>{s.name}</b><span className="muted small">{shortDate(s.date, true)} · {when(s.date)}</span></span>
-                    <span className="pill">expected</span>
+                    <span className="grow"><b>{s.name}</b><span className="muted small">{shortDate(s.date, true)} · {when(s.date)}{whenOfDay(s.time) ? ` · ${whenOfDay(s.time)}` : ""}</span></span>
+                    {s.confidence === "confirmed" ? <span className="pill up">confirmed</span> : <span className="pill">expected</span>}
                   </button>
                 ))}
             </div>
@@ -162,7 +163,7 @@ export function TodayPage({ open, goDiscover, goPortfolio, goAlerts, goSettings,
           </section>
         </aside>
       </div>
-      <p className="muted small">"Reporting soon" dates are estimates from each company's own filing calendar a year earlier. News comes from the 8-K reports companies must file with the SEC within four business days of major events.</p>
+      <p className="muted small">"Reporting soon" dates marked confirmed come from your earnings calendar (Settings → Data sources); the others are estimates from each company's own filing calendar a year earlier. News comes from the 8-K reports companies must file with the SEC within four business days of major events.</p>
     </div>
   );
 }
@@ -271,12 +272,14 @@ export function DiscoverPage({ open, watched, toggleWatch, secOk, goSettings }: 
               {!week && secOk && <p className="muted small">Loading…</p>}
               {selected && (selected.companies.length === 0 ? <p className="muted small">No {universe === "large" ? "large companies" : "companies"} reported on this day last year.</p> :
                 selected.companies.slice(0, 12).map((c) => (
-                  <button key={c.ticker} className="list-row" onClick={() => open(c)} title={`Filed its ${c.form} on ${c.last_year}, a year earlier`}>
+                  <button key={c.ticker} className="list-row" onClick={() => open(c)} title={c.confirmed ? "Scheduled date from your earnings calendar" : `Filed its ${c.form} on ${c.last_year}, a year earlier`}>
                     <CompanyLogo ticker={c.ticker} size={30} />
-                    <span className="grow"><b>{shortName(c.name)}</b><span className="muted small">{c.ticker} · last year {shortDate(c.last_year)}</span></span>
+                    <span className="grow"><b>{shortName(c.name)}</b><span className="muted small">{c.ticker} · {c.confirmed ? (whenOfDay(c.time) || "confirmed") : `last year ${shortDate(c.last_year!)}`}</span></span>
+                    {c.confirmed && <span className="pill up">confirmed</span>}
                   </button>
                 )))}
-              <p className="muted small">Estimated: companies that filed a quarterly or annual report on the same weekday a year ago.</p>
+              <p className="muted small">{selected?.confirmed ? "Confirmed dates from your earnings calendar (Settings → Data sources)."
+                : "Estimated: companies that filed a quarterly or annual report on the same weekday a year ago. Add a free earnings-calendar key in Settings → Data sources for confirmed dates."}</p>
             </div>
           </section>
           <section>
@@ -443,8 +446,13 @@ export function NewsTab({ ticker }: { ticker: string }) {
         {d.expected && (
           <div className="card">
             <span className="kicker muted-k">Next results</span>
-            <p className="verdict-line small-v">Expected around {shortDate(d.expected.date, true)} ({when(d.expected.date)})</p>
-            <p className="muted small">Estimated from its {d.expected.basis} on {shortDate(d.expected.from)} {d.expected.from.slice(0, 4)}, a year earlier.</p>
+            {d.expected.confidence === "confirmed" ? <>
+              <p className="verdict-line small-v">{shortDate(d.expected.date, true)} ({when(d.expected.date)}){whenOfDay(d.expected.time) ? `, ${whenOfDay(d.expected.time)}` : ""}</p>
+              <p className="muted small"><span className="pill up">confirmed</span> Scheduled date from {d.expected.source ?? "your earnings calendar"}.</p>
+            </> : <>
+              <p className="verdict-line small-v">Expected around {shortDate(d.expected.date, true)} ({when(d.expected.date)})</p>
+              <p className="muted small">Estimated from its {d.expected.basis} on {shortDate(d.expected.from!)} {d.expected.from!.slice(0, 4)}, a year earlier.</p>
+            </>}
           </div>
         )}
         <div className="card">

@@ -189,15 +189,32 @@ def _daily_index(client: EdgarClient, d: date) -> list[tuple[str, int]]:
     return out
 
 
-def expected_week(client: EdgarClient, today: date | None = None, universe: str = "large") -> list[dict]:
-    """Large companies that filed a 10-Q or 10-K in the same week last year, so are likely to report this week.
+def expected_week(client: EdgarClient, today: date | None = None, universe: str = "large",
+                  confirmed: dict[str, dict] | None = None) -> list[dict]:
+    """Who reports this week (Monday to Friday).
 
-    An estimate: companies keep a steady calendar, usually within a few days of the year before.
+    With a confirmed earnings calendar (earnings_calendar.table(): ticker -> {date, ...}), its dates are used.
+    Otherwise it's an estimate: large companies that filed a 10-Q or 10-K on the same weekday a year
+    earlier, since companies keep a steady calendar, usually within a few days of the year before.
     """
     today = today or date.today()
     monday = today - timedelta(days=today.weekday())
     big = large_companies(client, today) if universe == "large" else None
     names = _names(client)
+    if confirmed:
+        by_ticker = {t: (cik, n) for cik, (t, n) in names.items()}
+        days = []
+        for i in range(5):
+            d = (monday + timedelta(days=i)).isoformat()
+            cos = []
+            for t, row in confirmed.items():
+                hit = by_ticker.get(t) or by_ticker.get(t.replace(".", "-"))
+                if row["date"] != d or not hit or (big is not None and hit[0] not in big):
+                    continue
+                cos.append({"ticker": t.replace(".", "-"), "name": hit[1], "form": None, "last_year": None,
+                            "confirmed": True, "time": row.get("time")})
+            days.append({"date": d, "weekday": (monday + timedelta(days=i)).strftime("%a"), "companies": cos, "confirmed": True})
+        return days
     days = []
     for i in range(5):
         d = monday + timedelta(days=i)
