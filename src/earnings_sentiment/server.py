@@ -1231,7 +1231,7 @@ def today_ai_cached() -> dict:
     st = ai_settings()
     if st["engine"] == "off":
         return {"summary": None, "engine": "off"}
-    facts = ai_summary.week_facts(get_today())
+    facts = ai_summary.week_facts(get_today(), st["engine"])
     model = st["claude"]["model"] if st["engine"] == "claude" else st["engine"]
     return clean({"summary": ai_summary.cached("week", facts, st["engine"], model), "engine": st["engine"]})
 
@@ -1243,8 +1243,10 @@ class ForceIn(BaseModel):
 @app.post("/api/today/ai", dependencies=auth)
 def today_ai(body: ForceIn) -> dict:
     engine, model = _ai_choice()
-    facts = ai_summary.week_facts(get_today())
-    return _ai_run(lambda: {"summary": ai_summary.write("week", facts, engine, model, force=body.force)})
+    t = get_today()
+    facts = ai_summary.week_facts(t, engine)
+    fallback = " ".join(x for x in (t.get("headline"), t.get("lede")) if x) or None
+    return _ai_run(lambda: {"summary": ai_summary.write("week", facts, engine, model, fallback, force=body.force)})
 
 
 def _auto_brief(job: "Job") -> None:

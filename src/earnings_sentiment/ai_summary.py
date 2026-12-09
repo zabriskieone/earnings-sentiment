@@ -164,7 +164,8 @@ CHANGES_ASK = (
 )
 
 
-def week_facts(today: dict) -> str:
+def week_facts(today: dict, engine: str = "") -> str:
+    small = engine == "apple"  # Apple's on-device model has a short memory
     lines = [f"Date: {today['date']}. {today.get('headline') or ''} {today.get('lede') or ''}".strip(), "", "Companies:"]
     for c in today.get("companies", []):
         bits = [c.get("verdict") or "not analysed"]
@@ -174,9 +175,9 @@ def week_facts(today: dict) -> str:
             bits.append(f"{c['red_flags']} red flag{'s' if c['red_flags'] != 1 else ''}")
         lines.append(f"- {c['name_short']} ({c['ticker']}): {', '.join(bits)}. {c.get('sentence') or ''}")
     if today.get("soon"):
-        lines += ["", "Reporting next:"] + [f"- {s['name']}: {s['date']} ({'confirmed' if s.get('confidence') == 'confirmed' else 'estimated'})" for s in today["soon"][:5]]
+        lines += ["", "Reporting next:"] + [f"- {s['name']}: {s['date']} ({'confirmed' if s.get('confidence') == 'confirmed' else 'estimated'})" for s in today["soon"][: 3 if small else 5]]
     if today.get("news"):
-        lines += ["", "Recent announcements:"] + [f"- {n['name']}, {n['date']}: {n.get('headline') or n['title']}" for n in today["news"][:6]]
+        lines += ["", "Recent announcements:"] + [f"- {n['name']}, {n['date']}: {n.get('headline') or n['title']}" for n in today["news"][: 3 if small else 6]]
     return "\n".join(lines)
 
 
@@ -238,6 +239,22 @@ def _store(kind: str, facts: str, engine: str, model: str, out: dict) -> dict:
     return out
 
 
+def _ask(engine: str, prompt: str, schema: dict, max_tokens: int, claude_model: str, gen) -> tuple[dict, dict]:
+    """Ask the engine; the small on-device models get one more try if the answer isn't valid JSON."""
+    tries = 1 if engine == "claude" else 2
+    for attempt in range(tries):
+        text, meta = gen(engine, SYSTEM, prompt, schema, max_tokens, claude_model)
+        try:
+            return _parse(text), meta
+        except ai_engines.AIError:
+            prose = _tidy(re.sub(r"```\w*", "", text or ""))
+            if schema is WEEK_SCHEMA and len(prose.split()) >= 8 and "{" not in prose:
+                return {"summary": prose}, meta  # a plain paragraph is fine for the week in brief
+            if attempt == tries - 1:
+                raise
+    raise AssertionError("unreachable")
+
+
 def _check(text: str, facts: str) -> list[str]:
     return numcheck.unverified(text, facts)
 
@@ -253,15 +270,21 @@ def write(kind: str, facts: str, engine: str, claude_model: str, fallback_headli
     schema, ask, max_tokens = {"brief": (BRIEF_SCHEMA, BRIEF_ASK, 900), "changes": (CHANGES_SCHEMA, CHANGES_ASK, 900),
                                "week": (WEEK_SCHEMA, WEEK_ASK, 400)}[kind]
     prompt = f"FACTS\n{facts}\n\nTASK\n{ask}\n\nJSON shape: {json.dumps(_shape(kind))}"
-    text, meta = (gen or ai_engines.generate)(engine, SYSTEM, prompt, schema, max_tokens, claude_model)
-    data = _parse(text)
+    data, meta = _ask(engine, prompt, schema, max_tokens, claude_model, gen or ai_engines.generate)
     removed: list[str] = []
     out: dict = {"kind": kind, "created": time.time(), "meta": meta, "checked": True}
     if kind == "week":
-        summary = _shorten(_tidy(data.get("summary")))
-        bad = _check(summary, facts)
-        out["summary"] = None if bad else summary
-        removed += bad
+        # keep every sentence whose numbers check out, rather than losing the whole paragraph to one slip
+        kept = []
+        for sentence in re.split(r"(?<=[.!?])\s+", _tidy(data.get("summary"))):
+            bad = _check(sentence, facts)
+            if bad:
+                removed += bad
+            elif sentence.strip():
+                kept.append(sentence.strip())
+        summary = _shorten(" ".join(kept))
+        out["summary"] = summary or fallback_headline
+        out["summary_replaced"] = not summary
     else:
         headline = _tidy(data.get("headline"))
         bad = _check(headline, facts)

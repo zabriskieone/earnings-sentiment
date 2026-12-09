@@ -172,7 +172,7 @@ export type AIPoint = {
 };
 export type AISummary = {
   kind: "brief" | "changes" | "week"; created: number; checked: boolean; removed: string[]; cached?: boolean;
-  headline?: string | null; headline_replaced?: boolean; points?: AIPoint[]; summary?: string | null;
+  headline?: string | null; headline_replaced?: boolean; points?: AIPoint[]; summary?: string | null; summary_replaced?: boolean;
   meta: { engine: "apple" | "local" | "claude"; label: string; seconds?: number; cost?: number | null; model?: string };
 };
 

@@ -163,27 +163,50 @@ def _apple_reason(r: str | None) -> str | None:
     return f"Apple Intelligence isn't available ({r})."
 
 
-def apple_generate(system: str, prompt: str, max_tokens: int) -> str:
-    st = apple_status()
-    if not st["available"]:
-        raise AIError(st["reason"] or "Apple Intelligence isn't available on this Mac.")
-    req = json.dumps({"instructions": system, "prompt": prompt, "maxTokens": max_tokens})
+_apple_lock = threading.Lock()  # Apple's model handles one request at a time; queue ours instead of colliding
+APPLE_BUSY = ("ratelimited", "concurrentrequests", "assetsunavailable", "decodingfailure")
+
+
+def _apple_once(req: str) -> tuple[str, str]:
+    """(text, error) from one helper run."""
     try:
         r = subprocess.run([str(apple_helper())], input=req, capture_output=True, text=True, timeout=180)
     except subprocess.TimeoutExpired:
-        raise AIError("Apple Intelligence took too long. Try again.") from None
+        return "", "timeout"
     try:
         d = json.loads(r.stdout or "{}")
     except ValueError:
         d = {}
     if d.get("error") or r.returncode != 0:
-        err = str(d.get("error") or r.stderr or "unknown error")
-        if "context" in err.lower():
-            raise AIError("This filing is too long for Apple Intelligence's short memory. Try the open model or Claude.")
-        if "guardrail" in err.lower():
-            raise AIError("Apple Intelligence declined to write this summary.")
-        raise AIError(f"Apple Intelligence couldn't write the summary ({err[:160]}).")
-    return d.get("text", "")
+        return "", str(d.get("error") or r.stderr or "unknown error")
+    return str(d.get("text", "")), ""
+
+
+def apple_generate(system: str, prompt: str, max_tokens: int, schema: dict | None = None,
+                   waits: tuple[float, ...] = (2.0, 6.0)) -> str:
+    st = apple_status()
+    if not st["available"]:
+        raise AIError(st["reason"] or "Apple Intelligence isn't available on this Mac.")
+    req = json.dumps({"instructions": system, "prompt": prompt, "maxTokens": max_tokens, "schema": schema})
+    with _apple_lock:
+        text, err = _apple_once(req)
+        for wait in waits:  # busy or briefly unavailable: wait and try again before bothering the user
+            if not err or not any(k in err.lower().replace(" ", "") for k in APPLE_BUSY):
+                break
+            time.sleep(wait)
+            text, err = _apple_once(req)
+    if not err:
+        return text
+    low = err.lower().replace(" ", "")
+    if "exceededcontextwindow" in low or "contextsizeexceeded" in low:
+        raise AIError("This is too long for Apple Intelligence's short memory. Try the open model or Claude.")
+    if "guardrail" in low or "refusal" in low:
+        raise AIError("Apple Intelligence declined to write this summary.")
+    if err == "timeout":
+        raise AIError("Apple Intelligence took too long. Try again.")
+    if any(k in low for k in APPLE_BUSY):
+        raise AIError("Apple Intelligence is busy right now. Try again in a minute.")
+    raise AIError(f"Apple Intelligence couldn't write the summary ({err[:160]}).")
 
 
 # ------------------------------------------------------------------------------------ open model (local)
@@ -305,7 +328,7 @@ def generate(engine: str, system: str, prompt: str, schema: dict, max_tokens: in
         text, meta = claude_generate(system, prompt, schema, max(8000, max_tokens), claude_model)
         meta["label"] = CLAUDE_MODELS.get(claude_model, (claude_model,))[0]
     elif engine == "apple":
-        text, meta = apple_generate(system, prompt, max_tokens), {"label": ENGINE_LABEL["apple"]}
+        text, meta = apple_generate(system, prompt, max_tokens, schema), {"label": ENGINE_LABEL["apple"]}
     elif engine == "local":
         text, meta = local_generate(system, prompt, schema, max_tokens), {"label": ENGINE_LABEL["local"]}
     else:

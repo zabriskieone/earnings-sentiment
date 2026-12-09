@@ -161,7 +161,11 @@ export function WeekBrief({ version }: { version: number }) {
     <div className="ai-card">
       <div className="row between-x"><span className="ai-tag"><Spark /> Your week in brief</span><span className="muted small">{engineLabel(summary, "")}</span></div>
       <p className="ai-para">{summary.summary}</p>
-      <div className="row between-x"><span className="okline"><Icon name="check" size={14} /> Every number checked</span>
+      {err && <p className="error small">{err}</p>}
+      <div className="row between-x"><span className={summary.removed.length ? "warnline" : "okline"}><Icon name="check" size={14} /> {
+        summary.summary_replaced ? "The AI's numbers didn't match, so this is EarningsPulse's own summary. Try Rewrite."
+          : summary.removed.length ? `Numbers checked: ${summary.removed.length === 1 ? "a sentence" : "sentences"} that didn't match ${summary.removed.length === 1 ? "was" : "were"} left out`
+          : "Every number checked"}</span>
         <button className="btn ghost small" onClick={() => run(true)} disabled={busy}><Icon name="refresh" size={13} /> {busy ? "Writing…" : "Rewrite"}</button></div>
     </div>
   );

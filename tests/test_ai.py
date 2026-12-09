@@ -82,9 +82,58 @@ def test_changes_summary_links_points_to_the_real_sentences():
     assert out["points"][0]["sentences"] == [sentences[1]]  # unknown ids are ignored; the quotes are the filing's own
 
 
-def test_week_summary_is_checked_too():
-    out = ai_summary.write("week", FACTS, "apple", "x", gen=fake({"summary": "NVIDIA's health is 85; sales rose 250%."}))
-    assert out["summary"] is None and out["removed"] == ["250%"]
+def test_week_summary_keeps_the_sentences_that_check_out():
+    out = ai_summary.write("week", FACTS, "apple", "x", "Fallback.",
+                           gen=fake({"summary": "NVIDIA's health is 85. Sales rose 250%. Two red flags remain."}))
+    assert out["summary"] == "NVIDIA's health is 85. Two red flags remain."
+    assert out["removed"] == ["250%"] and out["summary_replaced"] is False
+
+
+def test_week_summary_falls_back_to_the_apps_own_words_when_nothing_checks_out():
+    out = ai_summary.write("week", FACTS, "apple", "x", "Two of your four companies are improving.",
+                           gen=fake({"summary": "Sales rose 250%."}))
+    assert out["summary"] == "Two of your four companies are improving." and out["summary_replaced"] is True
+
+
+def test_week_summary_accepts_a_plain_paragraph():
+    def gen(*a):
+        return "NVIDIA's health is 85 out of 100 and it has two red flags to watch.", {"engine": "apple", "label": "t"}
+    assert ai_summary.write("week", FACTS, "apple", "x", gen=gen)["summary"].startswith("NVIDIA's health is 85")
+
+
+def test_on_device_engines_get_a_second_try_at_valid_json():
+    answers = iter(["Sorry, here you go:", json.dumps({"headline": "Revenue up 105.9%", "points": []})])
+    calls = []
+
+    def gen(*a):
+        calls.append(1)
+        return next(answers), {"engine": "apple", "label": "t"}
+    assert ai_summary.write("brief", FACTS, "apple", "x", gen=gen)["headline"] == "Revenue up 105.9%"
+    assert len(calls) == 2
+
+
+def test_apple_waits_and_retries_when_busy(monkeypatch):
+    monkeypatch.setattr(ai_engines, "apple_status", lambda force=False: {"available": True, "reason": None})
+    replies = iter([("", "rateLimited(Context)"), ("", "concurrentRequests(Context)"), ('{"summary": "ok"}', "")])
+    seen = []
+    monkeypatch.setattr(ai_engines, "_apple_once", lambda req: (seen.append(json.loads(req)), next(replies))[1])
+    assert ai_engines.apple_generate("s", "p", 100, {"type": "object"}, waits=(0, 0)) == '{"summary": "ok"}'
+    assert len(seen) == 3 and seen[0]["schema"] == {"type": "object"}
+
+
+def test_apple_busy_after_retries_is_a_friendly_error(monkeypatch):
+    monkeypatch.setattr(ai_engines, "apple_status", lambda force=False: {"available": True, "reason": None})
+    monkeypatch.setattr(ai_engines, "_apple_once", lambda req: ("", "rateLimited(Context)"))
+    with pytest.raises(ai_engines.AIError, match="busy"):
+        ai_engines.apple_generate("s", "p", 100, waits=(0,))
+
+
+def test_week_facts_are_shorter_for_apple():
+    today = {"date": "2026-12-09", "headline": "H", "lede": "L", "companies": [],
+             "soon": [{"name": f"C{i}", "date": "2027-01-2{i}"} for i in range(5)],
+             "news": [{"name": f"N{i}", "date": "2026-12-01", "title": "t"} for i in range(6)]}
+    assert ai_summary.week_facts(today, "apple").count("\n- ") == 6
+    assert ai_summary.week_facts(today, "local").count("\n- ") == 11
 
 
 def test_unparseable_answer_is_a_friendly_error():
