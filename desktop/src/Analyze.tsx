@@ -480,6 +480,8 @@ function Dashboard({ r, jobId, watched, toggleWatch, portfolio, startCompare, ta
               <h3>Scorecard metrics · {r.latest.label}</h3>
               <table className="table"><thead><tr><th>Metric</th><th>Value</th><th>Score</th></tr></thead>
                 <tbody>{r.scorecard.map((s) => <tr key={s.metric}><td>{s.metric}</td><td>{s.value}</td><td>{s.score == null ? "n/a" : Math.round(s.score)}</td></tr>)}</tbody></table>
+              <p className="muted small">Each metric is scored 0–100 against the same thresholds for every industry, so a software
+                company's margins and a retailer's aren't judged differently. Compare companies within their sector.</p>
             </div>
             {r.fscore && (
               <div className="card">

@@ -61,8 +61,14 @@ Quarterly values come from the XBRL company facts.
   consecutive year-to-date values that share the same start date (e.g. Q2 =
   6-month − 3-month).
 * **Fourth quarter**: 10-K filings report the full year, so Q4 = full year −
-  nine months. Diluted EPS for Q4 is derived the same way, which is a close
-  approximation because share counts differ slightly between periods.
+  nine months, with each figure taken from the latest filing that reports it (so a
+  restated year and its restated nine months are used together).
+* **Diluted EPS for Q4** is a ratio, so it is not simply full-year EPS − nine-month
+  EPS when the share count moved during the year. EarningsPulse uses, in order: the
+  quarter's own reported EPS; Q4 net income ÷ Q4 diluted shares, where Q4's average
+  share count is 4 × the full-year average − the first three quarters' averages
+  (the year's average is, to a close approximation, the mean of its quarters); and
+  only if shares are missing, full-year EPS − nine-month EPS.
 * **Balance-sheet items** (cash, debt, equity, ...) are point-in-time values at
   the quarter end.
 * **Restatements**: when the same period is reported in several filings, the most
@@ -77,6 +83,11 @@ net cash (cash + all marketable securities − total debt), current ratio,
 debt/equity, trailing-twelve-month (TTM) sums, and quarter-on-quarter (QoQ) and
 year-on-year (YoY) growth. Year-on-year comparisons are matched by fiscal
 quarter, not by row position, so a missing quarter never shifts the comparison.
+
+**Missing inputs.** A company that never tags capital expenditure (or debt) in its
+XBRL data is treated as having none, which is usually the case. A company that
+tags it in other quarters but not in this one has a gap: free cash flow (or net
+cash) is then left blank for that quarter rather than computed as if it were zero.
 
 **Why YoY matters more than QoQ**: many businesses are seasonal (Apple's December
 quarter includes the holiday season), so the "what changed" summary reports both
@@ -223,6 +234,12 @@ the reported numbers:
 Five pillars, each the average of two metrics. Each metric is scaled linearly
 between a *weak* value (score 0) and a *strong* value (score 100) and clamped.
 
+Two ratios need care with signs. Debt / equity and debt / operating cash flow are
+"lower is better", so a negative value would otherwise look excellent; it actually
+means **negative equity** or **debt against negative operating cash flow**, the
+weakest case, and scores 0. FCF / net income is only scored when there is a profit
+to convert (two losses would give a positive ratio).
+
 | Pillar | Metric | Weak → 0 | Strong → 100 |
 |---|---|---|---|
 | Growth | Revenue growth YoY | −10% | +15% |
@@ -255,7 +272,7 @@ including all securities roughly doubles the cash cover.
   Statement Information to Separate Winners from Losers.* Journal of Accounting
   Research 38 (Supplement), 1–41. <https://doi.org/10.2307/2672906>
 
-Nine pass/fail signals. The original uses annual data; here they are computed on
+Nine pass/fail signals (leverage uses long-term debt, as in the paper). The original uses annual data; here they are computed on
 a **trailing-twelve-month** basis against the same TTM one year earlier, so the
 score refreshes every quarter:
 
@@ -317,7 +334,10 @@ growth alone (SGI), so the Health tab shows each index's contribution.
 `Z″ = 6.56·X1 + 3.26·X2 + 6.72·X3 + 1.05·X4`, with X1 = working capital / total
 assets, X2 = retained earnings / total assets, X3 = operating income (TTM, as
 EBIT) / total assets, X4 = book equity / total liabilities. Zones: **safe above
-2.6, grey 1.1–2.6, distress below 1.1**. Total liabilities fall back to
+2.6, grey 1.1–2.6, distress below 1.1**. This model has **no constant**: the
++3.25 sometimes seen with it belongs to Altman's separate emerging-markets version
+(EM score), whose scores map to bond ratings and are not compared with 2.6 / 1.1
+([summary](https://en.wikipedia.org/wiki/Altman_Z-score)). Total liabilities fall back to
 "liabilities and equity − equity" when a filer doesn't tag them; missing
 retained earnings count as zero and are noted.
 
@@ -509,9 +529,13 @@ numbers, dates, names, reasons or forecasts; keep each fact's direction; no inve
 **Checking.** Every figure the AI writes (percentages, amounts, scores, counts) must match a figure in the facts
 it was given, allowing for the rounding a person would do ("105.9%" may be written "106%", "$46.7B" as "$47
 billion"); dates must be dates the facts mention. Fiscal-period labels, years and 8-K item numbers are not
-treated as figures. A point that fails is dropped; a headline that fails is replaced by the app's own one-line
-verdict; the summary says how many numbers were left out. The check cannot tell "rose" from "fell", which is
-why each fact's direction is spelled out in words in the facts.
+treated as figures. A figure must also be the same *kind* (a percentage only matches a percentage, an amount an amount; points
+and plain numbers may stand for each other; "75 cents of each dollar" counts as 75%), and when both the summary
+and the facts say which way it moved ("rose", "fell", or a + / − sign), the directions must agree. Numbers
+written as words ("seven percent") are read, and "doubled", "tripled" and "halved" must match a change of
+about that size. A point that fails is dropped; a headline that fails is replaced by the app's own one-line
+verdict; on Today, sentences that fail are dropped and the rest kept. The summary says when something was
+left out.
 
 **Cache.** A summary is stored per facts, kind, engine and model, so the same analysis is never summarised (or
 billed) twice; "Rewrite" asks again.
@@ -528,11 +552,15 @@ output tokens); the actual cost is shown under each summary.
   companies manage carefully. Treat tone as one signal among many.
 * XBRL tagging varies between companies. Unusual tags may leave some metrics
   blank ("n/a") rather than guessed.
-* Q4 values are derived (full year − nine months) and can differ slightly from
-  figures a company quotes in its press release.
+* Q4 values are derived (full year − nine months; EPS as above) and can differ slightly
+  from figures a company quotes in its press release.
 * Earnings-call transcripts are not included (licensing). The prepared remarks
   and analyst Q&A often carry the strongest tone signal.
-* Scorecard thresholds are generic; compare a company with its own history first.
+* Scorecard thresholds are the same for every industry; compare a company with its
+  own history and with companies in its sector.
+* Tone and wording changes are linked to later performance in published research
+  (§5.4, §8), but EarningsPulse's own scores have not been tested as a predictor
+  of share prices.
 * The red-flag screens were estimated on annual data from specific samples
   (Beneish: 1982–1992 manipulators; Altman: US companies). Applied to trailing
   quarters and to today's companies they are screens, not predictions.
