@@ -265,6 +265,9 @@ Save a dated snapshot of a company for your own records (CSV history, JSON summa
 python -m earnings_sentiment snapshot AAPL MSFT
 ```
 
+Check whether tone has said anything about later share prices for your companies (you supply a CSV of daily
+closes; the script explains its limits): `python tools/backtest_tone.py --prices prices.csv AAPL MSFT NVDA ...`
+
 **Project layout**
 
 ```
@@ -283,7 +286,7 @@ src/earnings_sentiment/        the engine (Python)
   report.py / charts.py        PDF, HTML and CSV reports; charts
   whatsnew/                    release notes, one file per version
 packaging/                     Mac build (engine.spec, apple-ai/) and the web deploy (web/)
-tools/                         model export, release notes, What's new thumbnails
+tools/                         model export, release notes, What's new thumbnails, tone backtest
 tests/                         offline tests (pytest)
 docs/METHODOLOGY.md            how every number is computed
 ```
