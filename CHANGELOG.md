@@ -3,6 +3,24 @@
 Every EarningsPulse release, newest first. The in-app *What's new* sheet and each
 [GitHub release page](https://github.com/zabriskieone/earnings-sentiment/releases) show the same notes with pictures.
 
+## 0.10.0: Reports in the app's look (2026-12-10)
+
+PDF, HTML and CSV reports now look like the app and show the same things, Apple Intelligence is more dependable on Today, and a careful review made several numbers more accurate.
+
+- **Reports in the app's look**: PDF and HTML reports now show what the Analyze screen shows: the key numbers, the verdict, what changed, red flags, health, insider trades and your AI brief, in the same colours and type.
+- **A PDF you can share**: A clean, print-ready report with every figure linked to its filing. The CSV is now real numbers for a spreadsheet, one column per measure.
+- **A steadier Today summary**: When Apple Intelligence is busy, EarningsPulse now waits and tries again for you. If one sentence doesn't check out, only that sentence is left out, and the card tells you.
+- **Liquid Glass, smoother**: The strip at the top of the window is now a soft blur that fades into the page, with no hard edge as you scroll.
+- Health scores are stricter: negative equity, or debt against negative cash flow, now counts as weak, not strong
+- Fourth-quarter earnings per share now allows for share counts that changed during the year
+- Free cash flow and net cash are left blank when a quarter's figure is missing, rather than counted as zero
+- AI summaries are checked more strictly: a figure must also match its unit and whether it rose or fell
+- Company news skips statements that were mistaken for headlines
+- A note under the health scorecard: the thresholds are the same for every industry
+- Windows, Linux and Mac users without the app can run EarningsPulse in their browser with one command (see the README)
+- Fixed: Apple Intelligence: a busy model is retried automatically, and its errors are no longer all reported as "too long"
+- Fixed: Today said "All two of your companies"; it now says "Both"
+
 ## 0.9.0: AI summaries you can trust (2026-12-09)
 
 Every company now opens with a short brief in plain English, written by AI from the numbers EarningsPulse already checked, and every figure is checked again before you see it.
