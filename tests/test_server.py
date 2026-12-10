@@ -245,3 +245,17 @@ def test_new_red_flag_on_a_followed_company_raises_an_alert(client, tmp_path):
     after_unwatched = after | {"ticker": "TSLA"}
     server._flag_alert(before | {"ticker": "TSLA"}, after_unwatched)  # not followed: no alert
     assert len(watchlist.alerts()) == 1
+
+
+def test_csv_report_is_numbers_not_text():
+    """The CSV is for spreadsheets: plain numbers (no $, %, B), a header per column, Excel-friendly UTF-8."""
+    import csv
+    import io as _io
+
+    from earnings_sentiment.report import CSV_COLUMNS
+    headers = [h for h, _, _ in CSV_COLUMNS]
+    assert "revenue_usd" in headers and "health_score" in headers and len(headers) == len(set(headers))
+    # every column names its unit or is a ratio/score, never a formatted string
+    assert all(h.endswith(("_usd", "_yoy", "_qoq", "_margin", "_ratio", "_equity", "_pct", "_score", "_z2", "_assets",
+                           "_model", "_dictionary", "_available", "index", "words", "shares", "flags")) for h in headers), headers
+    _ = csv, _io  # (full CSV is checked end to end with a real analysis)

@@ -87,6 +87,16 @@ class AIIn(BaseModel):
     section: str = "mdna"
 
 
+def cached_brief(a) -> dict | None:
+    """The In brief summary already written for this analysis with the current AI settings, if any."""
+    st = ai_settings()
+    if st["engine"] == "off":
+        return None
+    model = st["claude"]["model"] if st["engine"] == "claude" else st["engine"]
+    hit = ai_summary.cached("brief", ai_summary.brief_facts(core._facts_result(a), st["engine"]), st["engine"], model)
+    return hit if hit and hit.get("points") else None
+
+
 def _ai_inputs(job_id: str, body: AIIn, engine: str) -> tuple[str, str | None, dict | None]:
     a = core._done(job_id)
     if body.kind == "changes":

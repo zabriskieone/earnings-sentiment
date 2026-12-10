@@ -28,7 +28,6 @@ import uuid
 from collections import OrderedDict
 from typing import Any
 
-import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -53,7 +52,7 @@ from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError
 from .health import METRIC_LABELS
 from .narrative import build_insights, verdict
-from .report import build_html, build_pdf, data_table, kpis, metric_value
+from .report import build_csv, build_html, build_pdf, data_table, kpis, metric_value
 
 app = FastAPI(title="EarningsPulse engine", version=__version__)
 app.add_middleware(
@@ -434,29 +433,42 @@ def analysis_changes(job_id: str, quarter: str = "", vs: str = Query("yoy", patt
     return clean(out | {"options": changes.options(a)})
 
 
+def _report_brief(a: Analysis) -> dict | None:
+    """The AI brief already written for exactly this analysis (never writes a new one for a report)."""
+    try:
+        return api_ai.cached_brief(a)
+    except Exception:  # noqa: BLE001 - a report never fails over its optional AI part
+        return None
+
+
+def _report(a: Analysis, kind: str) -> tuple[str, bytes, str]:
+    """(file name, bytes, media type) for a PDF, HTML or CSV report of this analysis."""
+    base = f"{a.company.ticker}_{a.latest.fq.slug}"
+    if kind == "pdf":
+        return f"{base}_report.pdf", build_pdf(a, brief=_report_brief(a)), "application/pdf"
+    if kind == "html":
+        return f"{base}_report.html", build_html(a, offline=True, brief=_report_brief(a)).encode("utf-8"), "text/html"
+    return f"{base}_quarters.csv", build_csv(a), "text/csv"
+
+
+def _download(job_id: str, kind: str) -> Response:
+    name, data, media = _report(_done(job_id), kind)
+    return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @app.get("/api/analyses/{job_id}/report.html", dependencies=auth)
 def report_html(job_id: str) -> Response:
-    a = _done(job_id)
-    name = f"{a.company.ticker}_{a.latest.fq.slug}_report.html"
-    return Response(build_html(a, offline=True), media_type="text/html",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return _download(job_id, "html")
 
 
 @app.get("/api/analyses/{job_id}/report.pdf", dependencies=auth)
 def report_pdf(job_id: str) -> Response:
-    a = _done(job_id)
-    name = f"{a.company.ticker}_{a.latest.fq.slug}_report.pdf"
-    return Response(build_pdf(a), media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return _download(job_id, "pdf")
 
 
 @app.get("/api/analyses/{job_id}/data.csv", dependencies=auth)
 def report_csv(job_id: str) -> Response:
-    a = _done(job_id)
-    buf = io.StringIO()
-    pd.DataFrame(data_table(a)).to_csv(buf, index=False)
-    return Response(buf.getvalue(), media_type="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="{a.company.ticker}_quarters.csv"'})
+    return _download(job_id, "csv")
 
 
 @app.post("/api/analyses/{job_id}/export", dependencies=auth)
@@ -464,18 +476,10 @@ def export(job_id: str, kind: str = Query("pdf", pattern="^(pdf|html|csv)$")) ->
     """Save a report into ~/Downloads (desktop app) and return its path."""
     from pathlib import Path
 
-    a = _done(job_id)
-    base = f"{a.company.ticker}_{a.latest.fq.slug}"
+    name, data, _ = _report(_done(job_id), kind)
     folder = Path.home() / "Downloads"
     folder.mkdir(parents=True, exist_ok=True)
-    if kind == "pdf":
-        path, data = folder / f"{base}_report.pdf", build_pdf(a)
-    elif kind == "html":
-        path, data = folder / f"{base}_report.html", build_html(a, offline=True).encode("utf-8")
-    else:
-        buf = io.StringIO()
-        pd.DataFrame(data_table(a)).to_csv(buf, index=False)
-        path, data = folder / f"{a.company.ticker}_quarters.csv", buf.getvalue().encode("utf-8")
+    path = folder / name
     n = 1
     while path.exists():  # never overwrite an earlier export
         path = path.with_name(f"{path.stem.split(' (')[0]} ({n}){path.suffix}")
