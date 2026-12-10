@@ -21,7 +21,7 @@ from .analysis import SECTIONS, Analysis  # noqa: E402
 from .charts import NEGATIVE, POSITIVE, SERIES, all_charts  # noqa: E402
 from .health import METRIC_LABELS, PERCENT_METRICS  # noqa: E402
 from .narrative import build_insights, money, pct, verdict  # noqa: E402
-from .theme import APP_NAME, GRADIENT, TAGLINE  # noqa: E402
+from .brand import APP_NAME, GRADIENT, TAGLINE  # noqa: E402
 from .logos import logo_html, logo_png  # noqa: E402
 from .explain import CHART_GUIDES, GLOSSARY, guide_html  # noqa: E402
 

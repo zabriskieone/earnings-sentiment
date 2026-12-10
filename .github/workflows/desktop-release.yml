@@ -210,6 +210,9 @@ jobs:
           mkdir -p out
           B=desktop/src-tauri/target/release/bundle
           cp "$(ls $B/dmg/*.dmg | head -1)" "out/EarningsPulse_${VERSION}_${{ matrix.arch }}.dmg"
+          # the same screens for start.sh / start.bat on machines without Node.js (stable name, so
+          # releases/latest/download/EarningsPulse_app.zip always points at the newest)
+          if [ "${{ matrix.arch }}" = arm64 ]; then (cd desktop/dist && zip -qr "$GITHUB_WORKSPACE/out/EarningsPulse_app.zip" .); fi
           ditto -c -k --sequesterRsrc --keepParent "$B/macos/EarningsPulse.app" "out/EarningsPulse_${VERSION}_${{ matrix.arch }}.app.zip"
           ls -la out
       - uses: actions/upload-artifact@v4

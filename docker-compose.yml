@@ -1,16 +1,16 @@
+# EarningsPulse web version on your own computer or server:  docker compose up   ->  http://localhost:8080
+# The SEC asks for a contact: set SEC_USER_AGENT="Your Name you@example.com" in a .env file next to this one.
 services:
-  dashboard:
+  web:
     build: .
-    image: earnings-sentiment
+    image: earningspulse-web
     ports:
-      - "8501:8501"
+      - "8080:8080"
     environment:
-      # Read from your .env file (copy .env.example). Can also be typed in the sidebar.
-      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:?Set SEC_USER_AGENT to your name and e-mail in .env}
     volumes:
-      - cache:/cache              # SEC downloads + FinBERT model survive restarts
-      - ./snapshots:/app/snapshots
+      - data:/data            # SEC downloads and finished analyses survive restarts
     restart: unless-stopped
 
 volumes:
-  cache:
+  data:

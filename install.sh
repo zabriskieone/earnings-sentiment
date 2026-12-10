@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/zabriskieone/earnings-sentiment/main/install.sh | bash
 #
 # Downloads (or updates) the app in ~/EarningsPulse, then runs start.sh, which
-# sets everything up and opens the dashboard in your browser.
+# sets everything up and opens EarningsPulse in your browser.
 # Change the folder with:  ... | EARNINGSPULSE_DIR=/path/you/like bash
 set -euo pipefail
 

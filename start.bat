@@ -43,16 +43,17 @@ set /p FINBERT=<".venv\.finbert"
 
 if not exist ".venv\.installed" (
   echo.
-  echo   [2/5] Installing app packages ^(~150 MB, usually 1-3 minutes^) ...
+  echo   [2/6] Installing app packages ^(~150 MB, usually 1-3 minutes^) ...
   "%PYV%" -m pip install --quiet --upgrade pip >nul 2>nul
   "%PYV%" -m pip install --disable-pip-version-check -r requirements.txt || (echo   Package install failed. & pause & exit /b 1)
+  "%PYV%" -m pip install --disable-pip-version-check --quiet --no-deps -e . || (echo   Could not install the app itself. & pause & exit /b 1)
   echo done> ".venv\.installed"
 )
 
 REM ---------------------------------------------------------------- 3. FinBERT model (once)
 if /i "!FINBERT!"=="yes" if not exist ".venv\.model-finbert-onnx" (
   echo.
-  echo   [3/5] Downloading the FinBERT model ^(~400 MB, one time^) ...
+  echo   [3/6] Downloading the FinBERT model ^(~400 MB, one time^) ...
   "%PYV%" -m earnings_sentiment models download finbert && echo done> ".venv\.model-finbert-onnx"
 )
 
@@ -67,14 +68,36 @@ if not defined SEC_USER_AGENT (
   )
 )
 
-REM ---------------------------------------------------------------- 5. launch
-if not defined EARNINGSPULSE_PORT set "EARNINGSPULSE_PORT=8501"
-set "URL=http://localhost:%EARNINGSPULSE_PORT%"
+REM ---------------------------------------------------------------- 5. the app's screens
+if not exist "desktop\dist\index.html" (
+  echo.
+  where npm >nul 2>nul && (
+    echo   [5/6] Building the app screens with Node.js ^(1-2 minutes, once^) ...
+    pushd desktop
+    call npm ci --no-audit --no-fund >nul && call npx vite build >nul
+    popd
+  )
+  if not exist "desktop\dist\index.html" (
+    echo   [5/6] Downloading the app screens ^(~6 MB^) ...
+    curl -fsL -o "%TEMP%\EarningsPulse_app.zip" "https://github.com/zabriskieone/earnings-sentiment/releases/latest/download/EarningsPulse_app.zip" || (
+      echo   Could not download the app screens. Install Node.js from https://nodejs.org and run this file again.
+      pause & exit /b 1)
+    "%PYV%" -m zipfile -e "%TEMP%\EarningsPulse_app.zip" desktop\dist || (echo   Could not unpack the app screens. & pause & exit /b 1)
+    del "%TEMP%\EarningsPulse_app.zip"
+  )
+)
+
+REM ---------------------------------------------------------------- 6. launch
+if not defined EARNINGSPULSE_PORT set "EARNINGSPULSE_PORT=8765"
+"%PYV%" -c "import secrets; print(secrets.token_urlsafe(24))" > "%TEMP%\ep_token.txt"
+set /p EARNINGSPULSE_TOKEN=<"%TEMP%\ep_token.txt"
+del "%TEMP%\ep_token.txt"
+set "URL=http://127.0.0.1:%EARNINGSPULSE_PORT%/?token=%EARNINGSPULSE_TOKEN%"
 echo.
-echo   [5/5] Starting the dashboard on %URL% ...
+echo   [6/6] Starting EarningsPulse on http://127.0.0.1:%EARNINGSPULSE_PORT% ...
 echo   The browser opens as soon as it is ready. Keep this window open; close it to stop the app.
 echo.
-REM Open the browser once the app answers (Streamlit runs headless, so it never shows its own e-mail prompt)
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 240;$i++){try{Invoke-WebRequest -UseBasicParsing '%URL%/_stcore/health' | Out-Null; Start-Process '%URL%'; Write-Host '  EarningsPulse is running at %URL%'; break}catch{Start-Sleep -Milliseconds 500}}"
-"%PYV%" -m streamlit run app.py --server.port %EARNINGSPULSE_PORT% --server.headless true --browser.gatherUsageStats false --server.fileWatcherType none
+start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 240;$i++){try{Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:%EARNINGSPULSE_PORT%/api/health' | Out-Null; Start-Process '%URL%'; Write-Host '  EarningsPulse is running at %URL%'; break}catch{Start-Sleep -Milliseconds 500}}"
+set "PYTHONUTF8=1"
+"%PYV%" -m earnings_sentiment.server --port %EARNINGSPULSE_PORT% --app desktop\dist
 pause

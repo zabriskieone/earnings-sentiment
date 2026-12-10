@@ -16,7 +16,7 @@ from pathlib import Path
 import requests
 
 from . import config
-from .theme import GRADIENT
+from .brand import GRADIENT
 
 LOGO_URL = "https://financialmodelingprep.com/image-stock/{ticker}.png"
 MISSING_RETRY_DAYS = 7

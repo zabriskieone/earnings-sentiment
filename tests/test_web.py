@@ -31,7 +31,9 @@ def test_rate_limiter_counts_per_visitor_within_the_window():
     assert rl.allow("a", 0) and rl.allow("a", 1) and not rl.allow("a", 2)
     assert rl.allow("b", 2)            # another visitor is unaffected
     assert rl.allow("a", 61)           # the window moved on
-    assert web.client_ip({"x-forwarded-for": "203.0.113.9, 10.0.0.1"}) == "203.0.113.9"
+    # a visitor can prepend anything; only the entry added by our hosting counts
+    assert web.client_ip({"x-forwarded-for": "1.2.3.4, 203.0.113.9"}) == "203.0.113.9"
+    assert web.client_ip({}, "198.51.100.7") == "198.51.100.7"
 
 
 def test_web_alerts_come_from_recent_filings_newest_first():

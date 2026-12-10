@@ -18,8 +18,10 @@ export async function getEngine(): Promise<Engine> {
     engine = await invoke<Engine>("engine_info");
   } else {
     const p = new URLSearchParams(window.location.search);
+    // served by the engine itself (start.sh / start.bat): same address; Vite dev server (port 1420): the default engine
+    const sameOrigin = window.location.protocol.startsWith("http") && window.location.port !== "1420";
     engine = {
-      url: p.get("engine") || import.meta.env.VITE_ENGINE_URL || "http://127.0.0.1:8765",
+      url: p.get("engine") || import.meta.env.VITE_ENGINE_URL || (sameOrigin ? window.location.origin : "http://127.0.0.1:8765"),
       token: p.get("token") || import.meta.env.VITE_ENGINE_TOKEN || "",
     };
   }

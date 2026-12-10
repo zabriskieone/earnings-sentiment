@@ -1,5 +1,4 @@
-# Core app (dictionary sentiment, financials, dashboard, reports)
-streamlit>=1.50
+# The EarningsPulse engine (analysis, reports, the app's API)
 plotly>=6.0
 pandas>=2.2
 numpy>=1.26

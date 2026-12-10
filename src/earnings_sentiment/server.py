@@ -1474,23 +1474,43 @@ def main(argv: list[str] | None = None) -> None:
     global TOKEN
     import uvicorn
 
-    ap = argparse.ArgumentParser(description="EarningsPulse local engine")
+    ap = argparse.ArgumentParser(description="EarningsPulse engine")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--token", default=os.environ.get("EARNINGSPULSE_TOKEN", ""))
+    ap.add_argument("--token", default=os.environ.get("EARNINGSPULSE_TOKEN", ""),
+                    help="app token (a random one is made if none is given)")
+    ap.add_argument("--app", default="", help="folder with the built app (desktop/dist): serve it here, in your browser")
+    ap.add_argument("--open", action="store_true", help="open the app in your browser once it is ready")
     ap.add_argument("--selftest", action="store_true", help="load the native libraries, render a chart, and exit")
     args = ap.parse_args(argv)
     if args.selftest:
         selftest()
         return
-    TOKEN = args.token
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     if web.WEB:
         serve_web()
         return
+    # never run without a token: any web page you visit could otherwise call the engine
+    TOKEN = args.token or secrets.token_urlsafe(24)
     if os.environ.get("EARNINGSPULSE_WATCH_PARENT"):
         _exit_with_parent()
+    url = f"http://127.0.0.1:{args.port}"
+    if args.app:
+        from fastapi.staticfiles import StaticFiles
+
+        if not os.path.isfile(os.path.join(args.app, "index.html")):
+            raise SystemExit(f"No built app in {args.app} (index.html is missing).")
+        app.mount("/", StaticFiles(directory=args.app, html=True), name="app")
+        url = f"{url}/?token={TOKEN}"
     checker.start()
     print(f"EarningsPulse engine {__version__} on http://127.0.0.1:{args.port} (data: {config.DATA_DIR})", flush=True)
+    if args.app:
+        print(f"Open EarningsPulse: {url}", flush=True)
+        if args.open:
+            import webbrowser
+
+            threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    elif not args.token:
+        print(f"App token: {TOKEN}", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 
@@ -1525,7 +1545,7 @@ def serve_web() -> None:
         app.mount("/", StaticFiles(directory=static, html=True), name="app")
     port = int(os.environ.get("PORT", "8080"))
     print(f"EarningsPulse web {__version__} on port {port} (data: {config.DATA_DIR})", flush=True)
-    uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning", proxy_headers=True, forwarded_allow_ips="*")
+    uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning", proxy_headers=False)
 
 
 if __name__ == "__main__":

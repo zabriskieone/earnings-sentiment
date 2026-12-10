@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # EarningsPulse launcher for macOS and Linux.
 #
-#   ./start.sh            set up on first run (a few minutes), then open the dashboard
+#   ./start.sh            set up on first run (a few minutes), then open EarningsPulse in your browser
 #
 # Every later run starts in a few seconds. Optional settings (for automation):
 #   EARNINGSPULSE_FINBERT=yes|no   skip the FinBERT question
-#   EARNINGSPULSE_PORT=8501        preferred port (the next free one is used if busy)
+#   EARNINGSPULSE_PORT=8765        preferred port (the next free one is used if busy)
 #   EARNINGSPULSE_NO_BROWSER=1     don't open a browser window
 #   SEC_USER_AGENT="Name email"    skip the name/e-mail question
 set -euo pipefail
@@ -25,7 +25,7 @@ say()  { printf '%s\n' "${violet}▸${off} $*"; }
 ok()   { printf '%s\n' "${green}✔${off} $*"; }
 warn() { printf '%s\n' "${yellow}!${off} $*"; }
 die()  { printf '%s\n' "${red}✖ $*${off}" >&2; exit 1; }
-step() { printf '\n%s\n' "${bold}${violet}[$1/5]${off} ${bold}$2${off}"; }
+step() { printf '\n%s\n' "${bold}${violet}[$1/6]${off} ${bold}$2${off}"; }
 
 # Questions come from the keyboard even when this script is piped in (curl ... | bash)
 ask() { # ask "question" default -> echoes answer
@@ -146,6 +146,7 @@ else
   run_task "Installing app packages (~150 MB, usually 1-3 minutes)" "$LOG_DIR/pip-app.log" \
     "grep -c '^Collecting' '$LOG_DIR/pip-app.log' | sed 's/$/ packages fetched/'" -- \
     "${PIP[@]}" -r requirements.txt || die "Package install failed (full log: $LOG_DIR/pip-app.log)"
+  "${PIP[@]}" --no-deps -e . > "$LOG_DIR/pip-self.log" 2>&1 || die "Could not install the app itself (log: $LOG_DIR/pip-self.log)"
   req_hash > "$STAMP"
 fi
 
@@ -176,21 +177,40 @@ else
     printf 'SEC_USER_AGENT="%s"\n' "$ua" >> .env
     ok "Saved to .env"
   else
-    ok "Skipped: you can enter it in the app's sidebar"
+    ok "Skipped: you can enter it in the app (Settings → SEC identity)"
   fi
 fi
 
-# ---------------------------------------------------------------- 5. launch
-step 5 "Starting the dashboard"
-port="${EARNINGSPULSE_PORT:-8501}"
+# ---------------------------------------------------------------- 5. the app's screens (built once per version)
+step 5 "App screens"
+UI_DIR="$APP_DIR/desktop/dist"
+UI_STAMP="$UI_DIR/.built-from"
+ui_hash() { (cat desktop/package-lock.json; find desktop/src desktop/public desktop/index.html -type f -print0 | sort -z | xargs -0 cat) 2>/dev/null | "$PYV" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())"; }
+if [ -f "$UI_DIR/index.html" ] && [ -f "$UI_STAMP" ] && [ "$(cat "$UI_STAMP")" = "$(ui_hash)" ]; then
+  ok "Ready"
+elif command -v npm >/dev/null 2>&1; then
+  run_task "Building the app screens with Node.js (1-2 minutes, once)" "$LOG_DIR/ui-build.log" "" -- \
+    sh -c 'cd desktop && npm ci --no-audit --no-fund && npx vite build' || die "Building the screens failed (log: $LOG_DIR/ui-build.log)"
+  ui_hash > "$UI_STAMP"
+else
+  UI_ZIP="$LOG_DIR/EarningsPulse_app.zip"
+  run_task "Downloading the app screens (~6 MB)" "$LOG_DIR/ui-download.log" "" -- \
+    curl -fL -o "$UI_ZIP" "https://github.com/zabriskieone/earnings-sentiment/releases/latest/download/EarningsPulse_app.zip" \
+    || die "Could not download the app screens. Install Node.js (https://nodejs.org) and run this again to build them."
+  rm -rf "$UI_DIR" && mkdir -p "$UI_DIR" && "$PYV" -m zipfile -e "$UI_ZIP" "$UI_DIR" && rm -f "$UI_ZIP"
+  ok "Downloaded"
+fi
+
+# ---------------------------------------------------------------- 6. launch
+step 6 "Starting EarningsPulse"
+port="${EARNINGSPULSE_PORT:-8765}"
 port_busy() { "$PYV" -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1', $1))==0 else 1)"; }
 while port_busy "$port"; do port=$((port + 1)); done
-URL="http://localhost:$port"
 APP_LOG="$LOG_DIR/app.log"
+TOKEN="$("$PYV" -c 'import secrets; print(secrets.token_urlsafe(24))')"
+URL="http://127.0.0.1:$port/?token=$TOKEN"
 
-# Headless: Streamlit never shows its own first-run e-mail prompt; we open the browser ourselves.
-"$PYV" -m streamlit run app.py --server.port "$port" --server.headless true \
-  --browser.gatherUsageStats false --server.fileWatcherType none > "$APP_LOG" 2>&1 < /dev/null &
+EARNINGSPULSE_TOKEN="$TOKEN" "$PYV" -m earnings_sentiment.server --port "$port" --app "$UI_DIR" > "$APP_LOG" 2>&1 < /dev/null &
 APP_PID=$!
 stop_app() {
   printf '\n'; say "Stopping EarningsPulse ..."
@@ -203,13 +223,13 @@ trap stop_app INT TERM
 wait_ready() {
   for _ in $(seq 1 240); do
     kill -0 "$APP_PID" 2>/dev/null || return 1
-    "$PYV" -c "import urllib.request,sys; urllib.request.urlopen('$URL/_stcore/health', timeout=1)" 2>/dev/null && return 0
+    "$PYV" -c "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:$port/api/health', timeout=1)" 2>/dev/null && return 0
     sleep 0.5
   done
   return 1
 }
-run_task "Launching on $URL" "$LOG_DIR/launch.log" "" -- wait_ready || {
-  printf '%s\n' "${red}✖ The dashboard did not start. Last lines of $APP_LOG:${off}"
+run_task "Launching on http://127.0.0.1:$port" "$LOG_DIR/launch.log" "" -- wait_ready || {
+  printf '%s\n' "${red}✖ EarningsPulse did not start. Last lines of $APP_LOG:${off}"
   tail -n 20 "$APP_LOG" | sed 's/^/      /'
   kill "$APP_PID" 2>/dev/null || true
   exit 1

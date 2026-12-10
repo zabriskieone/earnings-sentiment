@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/zabriskieone/earnings-sentiment/main/install.ps1 | iex
 #
 # Downloads the app to %USERPROFILE%\EarningsPulse and runs start.bat, which sets
-# everything up and opens the dashboard in your browser.
+# everything up and opens EarningsPulse in your browser.
 $ErrorActionPreference = "Stop"
 $repo = if ($env:EARNINGSPULSE_REPO) { $env:EARNINGSPULSE_REPO } else { "https://github.com/zabriskieone/earnings-sentiment" }
 $dir = if ($env:EARNINGSPULSE_DIR) { $env:EARNINGSPULSE_DIR } else { Join-Path $env:USERPROFILE "EarningsPulse" }

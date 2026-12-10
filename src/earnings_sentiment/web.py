@@ -111,10 +111,17 @@ def rate_limited(method: str, path: str) -> bool:
     return any(m == method and p.match(path) for m, p in _RATE_LIMITED)
 
 
+# How many X-Forwarded-For entries, counted from the right, our own hosting adds. A visitor can put anything at
+# the start of that header, so only entries added by Google's front end are trusted: the visitor's address is the
+# one TRUSTED_HOPS from the right (1 = the last entry).
+TRUSTED_HOPS = max(1, int(os.environ.get("EP_WEB_TRUSTED_HOPS", "1")))
+
+
 def client_ip(headers: Any, fallback: str = "") -> str:
-    """Cloud Run puts the visitor's address first in X-Forwarded-For."""
-    fwd = headers.get("x-forwarded-for") or ""
-    return fwd.split(",")[0].strip() or fallback or "unknown"
+    hops = [h.strip() for h in (headers.get("x-forwarded-for") or "").split(",") if h.strip()]
+    if len(hops) >= TRUSTED_HOPS:
+        return hops[-TRUSTED_HOPS]
+    return fallback or (hops[0] if hops else "unknown")
 
 
 # two analyses at a time on a small server; the rest wait their turn

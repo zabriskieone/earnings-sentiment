@@ -35,7 +35,7 @@ a = Analysis(
     datas=datas,
     binaries=binaries,
     hiddenimports=hiddenimports,
-    excludes=["torch", "transformers", "streamlit", "pyarrow", "fastparquet", "scipy", "sqlalchemy", "openpyxl", "numba", "tkinter", "IPython", "pytest", "notebook",
+    excludes=["torch", "transformers", "pyarrow", "fastparquet", "scipy", "sqlalchemy", "openpyxl", "numba", "tkinter", "IPython", "pytest", "notebook",
               "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_tkagg", "PyQt5", "PySide6"],
     noarchive=False,
 )
