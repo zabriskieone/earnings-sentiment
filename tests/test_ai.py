@@ -189,3 +189,33 @@ def test_placeholder_ellipses_are_stripped_and_long_week_summaries_trimmed():
     short = ai_summary._shorten(long)
     assert len(short.split()) <= ai_summary.WEEK_WORDS and short.endswith(".")
     assert ai_summary._shorten("One very long first sentence " * 30) .startswith("One")
+
+
+def test_secrets_are_private_from_the_start_and_a_damaged_file_is_kept(tmp_path, monkeypatch):
+    import os
+    import stat
+    from earnings_sentiment import secretstore
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    secretstore.save("anthropic_key", "sk-ant-1")
+    p = tmp_path / "secrets.json"
+    if os.name == "posix":
+        assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    p.write_text("{not json")
+    assert secretstore.load() == {}
+    secretstore.save("alpha_vantage_key", "AV1")
+    assert secretstore.load() == {"alpha_vantage_key": "AV1"}
+    assert [f.read_text() for f in tmp_path.glob("secrets.damaged-*.bak")] == ["{not json"]
+
+
+def test_numcheck_checks_direction_units_and_words():
+    facts = "Revenue: $96.2B, up 105.9% vs a year earlier.\nTone index: +0.18, down 0.07 vs a year earlier.\nF-Score: 7/9."
+    assert numcheck.unverified("Revenue grew 105.9%.", facts) == []
+    assert numcheck.unverified("Revenue fell 105.9%.", facts) == ["105.9%"]        # wrong direction
+    assert numcheck.unverified("Tone slipped 0.07.", facts) == []
+    assert numcheck.unverified("Tone rose 0.07.", facts) == ["0.07"]
+    assert numcheck.unverified("Revenue was 96.2%.", facts) == ["96.2%"]          # money written as a percent
+    assert numcheck.unverified("An F-Score of seven points.", facts) == []          # spelled-out number
+    assert numcheck.unverified("An F-Score of eight points.", facts) == ["8 points"]
+    assert numcheck.unverified("Sales doubled.", facts) == []                       # about +100%: matches 105.9%
+    assert numcheck.unverified("Sales halved.", facts) == ["halved"]
+    assert numcheck.unverified("Revenue fell to -$10.9B.", "Net cash: -$10.9B, down from $48.3B") == []  # a level

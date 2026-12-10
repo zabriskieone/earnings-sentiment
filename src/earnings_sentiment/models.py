@@ -120,11 +120,11 @@ def fetch_manifest(force: bool = False) -> list[dict]:
     """Release manifest (exact sizes + checksums), cached for a day."""
     path = _manifest_cache()
     if path.exists() and not force and time.time() - path.stat().st_mtime < 86400:
-        return json.loads(path.read_text())["models"]
+        return json.loads(path.read_text(encoding="utf-8"))["models"]
     resp = requests.get(f"{RELEASE_BASE}/models.json", timeout=20)
     resp.raise_for_status()
     data = resp.json()
-    path.write_text(json.dumps(data))
+    config.atomic_write(path, json.dumps(data))
     return data["models"]
 
 
@@ -194,7 +194,7 @@ def display_name(model_id: str | None) -> str:
     if name:
         return name
     try:
-        return json.loads((models_dir() / model_id / "meta.json").read_text())["name"]
+        return json.loads((models_dir() / model_id / "meta.json").read_text(encoding="utf-8"))["name"]
     except (OSError, ValueError, KeyError):
         return model_id
 
@@ -263,7 +263,7 @@ def download(model_id: str, progress: Callable[[DownloadState], None] | None = N
                 if name not in ("model.onnx", "tokenizer.json", "config.json"):
                     raise ModelError(f"Unexpected file in model archive: {name}")
             z.extractall(staging)
-        (staging / "installed.json").write_text(json.dumps({"sha256": info["sha256"], "installed_at": time.time()}))
+        (staging / "installed.json").write_text(json.dumps({"sha256": info["sha256"], "installed_at": time.time()}), encoding="utf-8")
         shutil.rmtree(target, ignore_errors=True)
         staging.replace(target)
         st.status = "done"
@@ -333,7 +333,7 @@ class OnnxSentimentModel:
         if not is_installed(model_id):
             raise ModelError(f"Model '{model_id}' is not downloaded")
         self.id = model_id
-        self.cfg = json.loads((d / "config.json").read_text())
+        self.cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
         self.labels: list[str] = self.cfg["labels"]
         self.inputs: list[str] = self.cfg["inputs"]
         opts = ort.SessionOptions()

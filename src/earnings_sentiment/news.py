@@ -13,6 +13,7 @@ import json
 import re
 from datetime import date, timedelta
 
+from . import config
 from .edgar import EdgarClient, EdgarError, Filing
 from .textextract import html_to_text
 
@@ -69,6 +70,11 @@ def describe(items: str) -> dict:
             "results": "2.02" in codes}
 
 
+# reads like a sentence, not a title: ends with a full stop, or opens with a pronoun or a disclaimer
+_SENTENCE = re.compile(r"^(?:we|our|i|you|this|these|it|in|as|for|forward-looking|safe harbor|cautionary)\b|.*[a-z0-9)]\.$", re.I)
+HEADLINE_VERSION = 2  # bump to re-read headlines cached by an older rule
+
+
 def press_headline(text: str) -> str | None:
     """The press release's own headline: its first title-like line."""
     for raw in text.splitlines()[:40]:
@@ -78,8 +84,8 @@ def press_headline(text: str) -> str | None:
             continue
         if _SKIP_LINE.match(line) or _DATE_LINE.match(line):
             continue
-        if line.endswith(":"):
-            continue
+        if line.endswith(":") or _SENTENCE.match(line) or len(words) > 22:
+            continue  # a statement's opening sentence ("We believe AI should be...") is not a headline
         return line if len(line) <= 160 else line[:157].rsplit(" ", 1)[0] + "…"
     return None
 
@@ -95,12 +101,12 @@ def _headline_cache(client: EdgarClient) -> dict:
 def _save_headlines(client: EdgarClient, data: dict) -> None:
     p = client.cache_dir / "news_headlines.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data), encoding="utf-8")
+    config.atomic_write(p, json.dumps(data))
 
 
 def headline(client: EdgarClient, f: Filing, cache: dict) -> tuple[str | None, str | None]:
     """(headline, exhibit URL) of the press release attached to an 8-K, if it has one."""
-    if f.accession in cache:
+    if f.accession in cache and cache[f.accession].get("v") == HEADLINE_VERSION:
         h = cache[f.accession]
         return h.get("headline"), h.get("url")
     url = None
@@ -110,7 +116,7 @@ def headline(client: EdgarClient, f: Filing, cache: dict) -> tuple[str | None, s
     except EdgarError:
         text = ""
     h = press_headline(text) if text else None
-    cache[f.accession] = {"headline": h, "url": url}
+    cache[f.accession] = {"headline": h, "url": url, "v": HEADLINE_VERSION}
     return h, url
 
 

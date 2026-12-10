@@ -1,3 +1,4 @@
+import { isWeb } from "./webstore";
 import { NewsTab } from "./Front";
 import { InBrief } from "./AI";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -216,7 +217,7 @@ export default function Analyze({ theme, guide, secOk, goSettings, goModels, ope
                 ))}
                 <ModelOption id="dictionary" on={modelChoice === "dictionary" || (!models?.active && modelChoice === "active")} title="Dictionary only"
                   sub="Loughran-McDonald word lists, instant" icon="guide" pick={setModelChoice} />
-                {models && installed.length < models.models.length && (
+                {!isWeb && models && installed.length < models.models.length && (
                   <button className="model-opt more" onClick={goModels}><Icon name="download" /><div><b>Get more models</b><span>FinBERT-tone, DistilRoBERTa…</span></div></button>
                 )}
               </div>

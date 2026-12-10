@@ -127,17 +127,17 @@ def refresh(force: bool = False, fetch=None) -> dict:
         text = download(key, fetch)
         data = parse(text)  # raises before anything is overwritten
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        config.atomic_write(path, text)
         _mem.update(at=path.stat().st_mtime, by_ticker=data)
         meta = {"error": None, "checked": time.time()}
-        (config.CACHE_DIR / "earnings_calendar.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        config.atomic_write(config.CACHE_DIR / "earnings_calendar.meta.json", json.dumps(meta))
     return status()
 
 
 def record_error(msg: str) -> None:
     try:
         config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        (config.CACHE_DIR / "earnings_calendar.meta.json").write_text(json.dumps({"error": msg, "checked": time.time()}), encoding="utf-8")
+        config.atomic_write(config.CACHE_DIR / "earnings_calendar.meta.json", json.dumps({"error": msg, "checked": time.time()}))
     except OSError:
         pass
 

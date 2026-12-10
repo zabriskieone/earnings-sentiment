@@ -95,3 +95,12 @@ def test_today_sentences_and_headline():
     assert today.short_name("COCA COLA CO") == "Coca Cola" and today.short_name("NVIDIA CORP") == "NVIDIA"
     p = today.pulse([{"health": 85, "verdict": "Stable / mixed", "red_flags": 2}, {"health": 81, "verdict": "Improving", "red_flags": 0}])
     assert p["average_health"] == 83 and p["improving"] == 1 and p["red_flags"] == 2 and p["flagged_companies"] == 1
+
+
+def test_press_headline_skips_statement_sentences():
+    from earnings_sentiment.news import press_headline
+    text = ("Microsoft Corporation\nWe believe AI should be as empowering as it is powerful, and we're committed to designing "
+            "and deploying AI responsibly.\nMicrosoft Announces Responsible AI Transparency Report\nREDMOND, Wash.")
+    assert press_headline(text) == "Microsoft Announces Responsible AI Transparency Report"
+    assert press_headline("Apple reports fourth quarter results\nCUPERTINO") == "Apple reports fourth quarter results"
+    assert press_headline("AMAZON.COM ANNOUNCES THIRD QUARTER RESULTS") == "AMAZON.COM ANNOUNCES THIRD QUARTER RESULTS"

@@ -75,10 +75,11 @@ def headline(companies: list[dict]) -> str | None:
         lead = {"improving": "Your company is improving.", "worse": "Your company is getting worse.",
                 "steady": "Your company is holding steady."}[_direction(analysed[0]["verdict"])]
         return lead
+    every = "Both of your companies" if n == 2 else f"All {word(n)} of your companies"
     if imp == n:
-        text = f"All {word(n)} of your companies are improving."
+        text = f"{every} are improving."
     elif imp == 0:
-        text = (f"All {word(n)} of your companies are holding steady." if not worse else "")
+        text = (f"{every} are holding steady." if not worse else "")
     else:
         text = f"{word(imp).capitalize()} of {whose} {'is' if imp == 1 else 'are'} improving."
     if worse:

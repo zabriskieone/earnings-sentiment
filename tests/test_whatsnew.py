@@ -39,12 +39,12 @@ def test_since_shows_the_versions_you_missed():
 
 def test_release_page_renders_highlights_and_install():
     out = subprocess.run([sys.executable, str(ROOT / "tools" / "release_notes.py"), "0.8.0", "--signed"],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, encoding="utf-8", check=True).stdout
     assert out.startswith("# A front door for your companies")
     assert "### Discover" in out and "/v0.8.0/docs/images/app-discover.png" in out
     assert "notarised by Apple" in out and "install-app.sh" in out
     bare = subprocess.run([sys.executable, str(ROOT / "tools" / "release_notes.py"), "9.9.9"],
-                          capture_output=True, text=True, check=True).stdout
+                          capture_output=True, encoding="utf-8", check=True).stdout
     assert bare.startswith("## Install EarningsPulse 9.9.9") and "Open Anyway" in bare
 
 

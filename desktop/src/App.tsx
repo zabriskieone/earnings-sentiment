@@ -114,12 +114,14 @@ export default function App() {
   }, []);
   const settingsRef = useRef<Settings | null>(null);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
+  const busy = (watch?.batch.queued ?? 0) + (watch?.batch.running ?? 0) > 0;
   useEffect(() => {
     if (!ready) return;
     loadWatch().catch(() => {});
-    const t = window.setInterval(() => loadWatch().catch(() => {}), 20000);
+    // every 20 s, or every 5 s while companies are being analysed in the background (so Today fills in)
+    const t = window.setInterval(() => loadWatch().catch(() => {}), busy ? 5000 : 20000);
     return () => window.clearInterval(t);
-  }, [ready, loadWatch]);
+  }, [ready, loadWatch, busy]);
   const watched = new Set((watch?.items ?? []).map((i) => i.ticker));
   const toggleWatch = async (ticker: string) => {
     if (watched.has(ticker)) await api(`/api/watchlist/${encodeURIComponent(ticker)}`, { method: "DELETE" });

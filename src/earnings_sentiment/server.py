@@ -327,9 +327,9 @@ def _job(job_id: str) -> Job:
 
 
 @app.get("/api/analyses/{job_id}", dependencies=auth)
-async def analysis_status(job_id: str) -> dict:
+async def analysis_status(job_id: str, wait: bool = True) -> dict:
     job = _job(job_id)
-    if web.WEB:
+    if web.WEB and wait:
         # Cloud Run only gives the server CPU while it answers a request, so hold this one open until
         # something changes (up to 20 s); the analysis keeps running at full speed meanwhile.
         seen, until = (job.status, round(job.progress, 2), job.message), time.time() + 20
@@ -527,7 +527,7 @@ def _record_history(job: "Job") -> None:
         _auto_brief(job)
         hist = [h for h in load_history() if not (h["ticker"] == entry["ticker"] and h.get("model_id") == entry["model_id"])]
         hist.insert(0, entry)
-        _history_path().write_text(json.dumps(hist[:(2000 if web.WEB else 60)], indent=1), encoding="utf-8")
+        config.atomic_write(_history_path(), json.dumps(hist[:(2000 if web.WEB else 60)], indent=1))
     except Exception:
         pass  # history is a convenience; never fail an analysis over it
 
@@ -723,7 +723,7 @@ def move_storage(body: MoveIn) -> dict:
     try:
         dest.mkdir(parents=True, exist_ok=True)
         probe = dest / ".write-test"
-        probe.write_text("ok")
+        probe.write_text("ok", encoding="utf-8")
         probe.unlink()
     except OSError:
         raise HTTPException(400, "EarningsPulse cannot write to that folder. Choose another one.")

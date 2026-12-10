@@ -92,7 +92,8 @@ def health_metrics(row: pd.Series) -> dict[str, float | None]:
         "operating_margin_ttm": _ratio(op_ttm, row.get("revenue_ttm")),
         "net_margin_ttm": _ratio(row.get("net_income_ttm"), row.get("revenue_ttm")),
         "fcf_margin_ttm": _ratio(row.get("fcf_ttm"), row.get("revenue_ttm")),
-        "fcf_conversion_ttm": _ratio(row.get("fcf_ttm"), row.get("net_income_ttm")),
+        # cash conversion only means something when there is a profit to convert
+        "fcf_conversion_ttm": _ratio(row.get("fcf_ttm"), row.get("net_income_ttm")) if (_f(row.get("net_income_ttm")) or 0) > 0 else None,
         "current_ratio": _f(row.get("current_ratio")),
         # Long-term marketable securities are included: for cash-rich companies they are
         # mostly highly liquid government and corporate bonds.
@@ -120,9 +121,20 @@ class Scorecard:
         return {"overall": self.overall, "pillars": self.pillars, "metrics": self.metrics, "metric_scores": self.metric_scores}
 
 
+def metric_score(key: str, value: float | None) -> float | None:
+    """0-100 for one metric. A lower-is-better ratio below zero means negative equity (debt / equity) or debt
+    against negative operating cash flow (debt / OCF): the weakest case, not the strongest."""
+    if value is None:
+        return None
+    weak, strong = THRESHOLDS[key]
+    if weak > strong and value < 0:
+        return 0.0
+    return scale(value, weak, strong)
+
+
 def scorecard(row: pd.Series) -> Scorecard:
     metrics = health_metrics(row)
-    mscores = {k: scale(v, *THRESHOLDS[k]) for k, v in metrics.items()}
+    mscores = {k: metric_score(k, v) for k, v in metrics.items()}
     pillars: dict[str, float | None] = {}
     for name, keys in PILLARS.items():
         vals = [mscores[k] for k in keys if mscores[k] is not None]
@@ -158,6 +170,8 @@ class FScore:
 
 
 def piotroski(df: pd.DataFrame, fq: FiscalQuarter) -> FScore | None:
+    """Piotroski (2000) F-Score on trailing-twelve-month figures, a quarterly approximation of the annual score.
+    Leverage is long-term debt / total assets, as in the paper."""
     rows = {r["fiscal_quarter"]: r for _, r in df.iterrows()}
     cur = rows.get(fq)
     prev = rows.get(fq.year_ago())
@@ -183,8 +197,8 @@ def piotroski(df: pd.DataFrame, fq: FiscalQuarter) -> FScore | None:
         return op(a, b)
 
     signals = [
-        ("Profitability", "Positive return on assets (TTM)", roa is not None and roa > 0 if roa is not None else None),
-        ("Profitability", "Positive operating cash flow (TTM)", (g(cur, "ocf_ttm") or 0) > 0 if g(cur, "ocf_ttm") is not None else None),
+        ("Profitability", "Positive return on assets (TTM)", cmp(roa, 0, lambda a, b: a > b)),
+        ("Profitability", "Positive operating cash flow (TTM)", cmp(g(cur, "ocf_ttm"), 0, lambda a, b: a > b)),
         ("Profitability", "Return on assets improved vs a year ago", cmp(roa, roa_prev, lambda a, b: a > b)),
         ("Profitability", "Cash flow exceeds net income (earnings quality)", cmp(g(cur, "ocf_ttm"), g(cur, "net_income_ttm"), lambda a, b: a > b)),
         ("Leverage & liquidity", "Long-term debt / assets decreased", cmp(lev, lev_prev, lambda a, b: a < b)),

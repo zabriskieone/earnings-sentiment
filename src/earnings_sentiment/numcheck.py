@@ -47,10 +47,42 @@ def dates(text: str) -> tuple[list[tuple[int | None, int, int]], str]:
     return found, text
 
 
+_UP = r"rose|rise|rising|grew|grow|growing|up|increased?|increasing|jumped|climbed|higher|gained|expanded|improved|surged|soared|added"
+_DOWN = r"fell|fall|falling|down|declined?|declining|dropped|lower|decreased?|shrank|slipped|contracted|worsened|slid|lost|cut|narrowed"
+_DIR = re.compile(rf"\b(?:(?P<up>{_UP})|(?P<down>{_DOWN}))\b(?:\s+\w+){{0,3}}?\s*(?:by\s+|to\s+|of\s+)?$", re.I)
+_TO = re.compile(r"\b(?:to|at|from|of)\s*$", re.I)  # "fell to -$10.9B": a level, not the size of the change
+_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                                       "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
+_WORDNUM = re.compile(r"\b(" + "|".join(_WORDS) + r")\b(?=\s*(?:%|percent|percentage points?|points?|pts?|billion|million|trillion)\b)", re.I)
+# "doubled" is a change of about +100%: the step sets how loosely it may match (±25 points; ±10 for halved)
+_MULT = re.compile(r"\b(doubled|tripled|quadrupled|halved)\b", re.I)
+_MULT_VALUE = {"doubled": (100.0, 50.0), "tripled": (200.0, 50.0), "quadrupled": (300.0, 50.0), "halved": (-50.0, 20.0)}
+
+
+_CENTS = re.compile(r"\s*cents?\s+(?:of|on|per|for|from)\s+(?:each|every|the|a)?\s*dollar", re.I)
+
+
+def _direction(before: str, sign: str) -> int:
+    """+1 / -1 when the figure is written as a rise or a fall, 0 when it isn't (or is a level: 'fell to $5B')."""
+    if sign in ("-", "−", "–"):
+        return -1
+    if sign == "+":
+        return 1
+    if _TO.search(before):
+        return 0
+    m = _DIR.search(before)
+    return 0 if not m else (1 if m.group("up") else -1)
+
+
 def numbers(text: str) -> list[dict]:
-    """Every figure in the text: its value in base units, the unit kind, and the rounding it was written with."""
+    """Every figure in the text: its value in base units, the unit kind, the rounding it was written with, and
+    whether it was written as a rise (+1) or a fall (-1)."""
     clean = _LABEL.sub(" ", dates(text)[1])
+    clean = _WORDNUM.sub(lambda m: str(_WORDS[m.group(1).lower()]), clean)
     out = []
+    for m in _MULT.finditer(clean):
+        v, step = _MULT_VALUE[m.group(1).lower()]
+        out.append({"value": v, "step": step, "kind": "pct", "dir": 1 if v > 0 else -1, "text": m.group(0)})
     for m in _NUM.finditer(clean):
         sign, dollar, whole, frac, unit = m.groups()
         raw = float(whole.replace(",", "") + ("." + frac if frac else ""))
@@ -68,17 +100,26 @@ def numbers(text: str) -> list[dict]:
             kind, scale = "money", UNITS[u]
         elif dollar:
             kind = "money"
-        out.append({"value": raw * scale, "step": step * scale, "kind": kind, "text": m.group(0).strip()})
+        if kind == "plain" and _CENTS.match(clean, m.end()):
+            kind = "pct"  # "75 cents of each dollar" is 75%
+        before = clean[max(0, m.start() - 40):m.start()]
+        out.append({"value": raw * scale, "step": step * scale, "kind": kind, "dir": _direction(before, sign),
+                    "text": m.group(0).strip()})
     return out
+
+
+# which kinds of figure can stand for each other: points and plain numbers ("slipped 10 points" vs "-10")
+_COMPATIBLE = {("pct", "pct"), ("money", "money"), ("pts", "pts"), ("plain", "plain"), ("pts", "plain"), ("plain", "pts")}
 
 
 def _close(a: dict, b: dict) -> bool:
     """Is written figure a the same number as source figure b, allowing for rounding?"""
+    if (a["kind"], b["kind"]) not in _COMPATIBLE:
+        return False  # "5%" is not "$5"
+    if a["dir"] and b["dir"] and a["dir"] != b["dir"]:
+        return False  # "grew 10%" is not "down 10%"
     tol = max(a["step"] / 2, b["step"] / 2) * 1.0001
-    # percentage points and plain numbers are interchangeable ("health slipped 10 points" vs "-10")
-    if abs(abs(a["value"]) - abs(b["value"])) <= tol:
-        return True
-    return False
+    return abs(abs(a["value"]) - abs(b["value"])) <= tol
 
 
 def unverified(output: str, source: str) -> list[str]:

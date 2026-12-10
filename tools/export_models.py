@@ -130,7 +130,7 @@ def fast_tokenizer(repo: str):
         vocab = hf_hub_download(repo, "vocab.txt")
         lower = True
         try:
-            cfg = json.loads(Path(hf_hub_download(repo, "tokenizer_config.json")).read_text())
+            cfg = json.loads(Path(hf_hub_download(repo, "tokenizer_config.json")).read_text(encoding="utf-8"))
             lower = bool(cfg.get("do_lower_case", True))
         except Exception:
             pass
@@ -158,7 +158,7 @@ def export_one(spec: dict, out_dir: Path, work: Path) -> dict:
         import transformers
         from huggingface_hub import hf_hub_download
 
-        arch = json.loads(Path(hf_hub_download(spec["repo"], "config.json")).read_text())["architectures"][0]
+        arch = json.loads(Path(hf_hub_download(spec["repo"], "config.json")).read_text(encoding="utf-8"))["architectures"][0]
         model = getattr(transformers, arch).from_pretrained(spec["repo"]).eval()
     labels = normalise_labels(model.config.id2label)
     fast = fast_tokenizer(spec["repo"])
@@ -205,7 +205,7 @@ def export_one(spec: dict, out_dir: Path, work: Path) -> dict:
 
     pad_id = fast.token_to_id("[PAD]") if fast.token_to_id("[PAD]") is not None else fast.token_to_id("<pad>")
     config = {"id": spec["id"], "labels": labels, "inputs": input_names, "max_length": 512, "pad_id": pad_id}
-    (mdir / "config.json").write_text(json.dumps(config, indent=2))
+    (mdir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     zpath = out_dir / f"{spec['id']}.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in ("model.onnx", "tokenizer.json", "config.json"):
@@ -238,11 +238,11 @@ def main() -> None:
             raise SystemExit(f"{e['id']}: ONNX model does not match the original")
     # --only adds or refreshes those models and keeps the rest of an existing manifest
     manifest = out / "models.json"
-    merged = {e["id"]: e for e in (json.loads(manifest.read_text())["models"] if manifest.exists() and args.only else [])}
+    merged = {e["id"]: e for e in (json.loads(manifest.read_text(encoding="utf-8"))["models"] if manifest.exists() and args.only else [])}
     merged.update({e["id"]: e for e in entries})
     order = [s["id"] for s in CATALOG]
     ordered = sorted(merged.values(), key=lambda e: order.index(e["id"]) if e["id"] in order else len(order))
-    manifest.write_text(json.dumps({"version": 1, "models": ordered}, indent=2))
+    manifest.write_text(json.dumps({"version": 1, "models": ordered}, indent=2), encoding="utf-8")
     print(f"Wrote {out / 'models.json'}")
 
 

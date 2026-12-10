@@ -53,6 +53,29 @@ const SETTINGS_KEYS = ["theme", "glass", "text_scale", "tour_done", "welcome_don
 const keep = (n: number) => (xs: string[]) => xs.slice(-n);
 
 type Forward = <T>(path: string, init?: RequestInit) => Promise<T>;
+
+// Analyses this browser started in the background (Welcome, adding companies). The web has no shared queue,
+// so the app learns when they finish from here, the same way the Mac app learns it from its queue.
+const started = new Map<string, { job: string; status: "running" | "done" | "error" }>();
+
+async function startAnalysis(forward: Forward, ticker: string) {
+  const r = await forward<{ job_id: string }>("/api/analyses", { method: "POST", body: JSON.stringify({ ticker, quarters: 8 }) });
+  started.set(ticker, { job: r.job_id, status: "running" });
+}
+
+async function batchSummary(forward: Forward) {
+  await Promise.all([...started.entries()].filter(([, v]) => v.status === "running").map(async ([t, v]) => {
+    try {
+      const st = await forward<{ status: string }>(`/api/analyses/${v.job}?wait=false`);
+      if (st.status !== "running") started.set(t, { ...v, status: st.status === "done" ? "done" : "error" });
+    } catch {
+      started.set(t, { ...v, status: "error" }); // e.g. the server restarted
+    }
+  }));
+  const vals = [...started.values()];
+  return { queued: 0, running: vals.filter((v) => v.status === "running").length,
+           done: vals.filter((v) => v.status === "done").length, errors: vals.filter((v) => v.status === "error").length };
+}
 type Alert = { id: string; read: boolean };
 
 /** Handle the personal calls in the browser. Returns undefined when the server should answer instead. */
@@ -92,8 +115,10 @@ export async function webLocal(path: string, init: RequestInit, forward: Forward
   }
   if (path === "/api/watchlist/check") return { new: [], busy: false };
   if (path === "/api/watchlist" && method === "GET") {
-    const [wl, alerts] = await Promise.all([forward<Record<string, unknown>>("/api/watchlist"), webLocal("/api/alerts", {}, forward) as Promise<Alert[]>]);
-    return { ...wl, unread: alerts.filter((a) => !a.read).length };
+    const [wl, alerts, batch] = await Promise.all([forward<{ items: { ticker: string }[] }>("/api/watchlist"),
+      webLocal("/api/alerts", {}, forward) as Promise<Alert[]>, batchSummary(forward)]);
+    const items = wl.items.map((i) => ({ ...i, batch: started.has(i.ticker) ? { status: started.get(i.ticker)!.status, job_id: started.get(i.ticker)!.job } : null }));
+    return { ...wl, items, batch, unread: alerts.filter((a) => !a.read).length };
   }
   if (path === "/api/alerts" && method === "GET") {
     const all = await forward<Alert[]>("/api/alerts");
@@ -126,15 +151,16 @@ export async function webLocal(path: string, init: RequestInit, forward: Forward
     // no shared queue on the web: start each company's analysis (the server runs two at a time)
     const tickers = ((body.tickers as string[] | undefined) ?? s.watch).slice(0, 10);
     const started: string[] = [];
+    const queued: string[] = [];
     for (const t of tickers) {
       try {
-        await forward("/api/analyses", { method: "POST", body: JSON.stringify({ ticker: t, quarters: 8 }) });
-        started.push(t);
+        await startAnalysis(forward, t);
+        queued.push(t);
       } catch {
         break; // most likely the hourly limit; the rest can be opened one by one
       }
     }
-    return { queued: started, running: started.length, done: 0, errors: 0 };
+    return { ...(await batchSummary(forward)), started: queued };
   }
   return undefined;
 }

@@ -235,7 +235,7 @@ def cached(kind: str, facts: str, engine: str, model: str) -> dict | None:
 def _store(kind: str, facts: str, engine: str, model: str, out: dict) -> dict:
     p = _cache_path(_key(kind, facts, engine, model))
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(out), encoding="utf-8")
+    config.atomic_write(p, json.dumps(out))
     return out
 
 

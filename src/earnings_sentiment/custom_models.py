@@ -214,7 +214,7 @@ def _prepare(staging: Path) -> dict:
         raise CustomModelError("The model has no output.")
     max_len = int(min(512, cfg.get("max_position_embeddings") or cfg.get("max_length") or 512))
     ours = {"labels": labels, "inputs": inputs, "max_length": max_len, "pad_id": _pad_id(tok)}
-    (staging / "config.json").write_text(json.dumps(ours, indent=2))
+    (staging / "config.json").write_text(json.dumps(ours, indent=2), encoding="utf-8")
     return ours
 
 
@@ -238,7 +238,7 @@ def _run(job: dict, source: str, value: str, name: str | None) -> None:
             mid = f"{_slug(name or label)}-{n}"
             n += 1
         target = models.models_dir() / mid
-        (staging / "installed.json").write_text(json.dumps({"custom": True, "installed_at": time.time()}))
+        (staging / "installed.json").write_text(json.dumps({"custom": True, "installed_at": time.time()}), encoding="utf-8")
         staging.replace(target)
         job.update(stage="Measuring speed")
         m = models.OnnxSentimentModel(mid)
@@ -256,7 +256,7 @@ def _run(job: dict, source: str, value: str, name: str | None) -> None:
         meta = {"name": name or label, "source": source, "value": value, "added_at": time.time(),
                 "sentences_per_sec": round(speed, 1), "agreement": agreement,
                 "reference": models.display_name(ref_id) if ref_id else None, "samples": len(SAMPLE)}
-        (target / "meta.json").write_text(json.dumps(meta, indent=2))
+        (target / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         job.update(stage="Added", status="done", model_id=mid, result=meta)
     except Exception as exc:  # noqa: BLE001
         if target is not None:
@@ -297,7 +297,7 @@ def installed() -> list[dict]:
     for d in sorted(models.models_dir().glob("custom-*")):
         if d.is_dir() and models.is_installed(d.name):
             try:
-                meta = json.loads((d / "meta.json").read_text())
+                meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 meta = {"name": d.name}
             out.append({"id": d.name, "custom": True, **meta})

@@ -42,7 +42,7 @@ def logo_png(ticker: str, timeout: float = 6.0) -> bytes | None:
                             headers={"User-Agent": "EarningsPulse/1.0"})
         data = resp.content
         if resp.status_code == 200 and data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 200:
-            path.write_bytes(data)
+            config.atomic_write(path, data)
             return data
         missing.touch()
     except requests.RequestException:
@@ -89,7 +89,7 @@ def trimmed_png(ticker: str) -> bytes | None:
         out = trim(data)
     except Exception:  # an odd image: show it as it is
         return data
-    path.write_bytes(out)
+    config.atomic_write(path, out)
     return out
 
 

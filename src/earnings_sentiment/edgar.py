@@ -77,16 +77,19 @@ class EdgarClient:
         self.session.headers.update({"User-Agent": ua, "Accept-Encoding": "gzip, deflate"})
         self.cache_dir = Path(cache_dir or config.CACHE_DIR)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
-        self._last_request = 0.0
 
     # ------------------------------------------------------------------ http
+    # One throttle for the whole process: every client (one per analysis, per visitor on the web) shares it,
+    # so together they stay under the SEC's limit of 10 requests a second.
+    _lock = threading.Lock()
+    _last_request = 0.0
+
     def _throttle(self) -> None:
-        with self._lock:
-            wait = config.SEC_MIN_INTERVAL_SECONDS - (time.monotonic() - self._last_request)
+        with EdgarClient._lock:
+            wait = config.SEC_MIN_INTERVAL_SECONDS - (time.monotonic() - EdgarClient._last_request)
             if wait > 0:
                 time.sleep(wait)
-            self._last_request = time.monotonic()
+            EdgarClient._last_request = time.monotonic()
 
     def _cache_path(self, url: str) -> Path:
         h = hashlib.sha1(url.encode()).hexdigest()[:20]
@@ -113,8 +116,7 @@ class EdgarClient:
                     continue
                 resp.raise_for_status()
                 text = resp.content.decode(resp.encoding or "utf-8", errors="replace")
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding="utf-8")
+                config.atomic_write(path, text)
                 return text
             except requests.RequestException as exc:
                 last_err = exc

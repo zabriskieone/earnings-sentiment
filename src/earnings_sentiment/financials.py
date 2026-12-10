@@ -159,7 +159,36 @@ def extract_series(facts: dict) -> dict[str, dict[date, float]]:
             for k, v in vals.items():
                 merged.setdefault(k, v)
         series[metric] = merged
+    series["eps_diluted"] = _eps_with_q4(facts, series)
     return series
+
+
+def _eps_with_q4(facts: dict, series: dict[str, dict[date, float]]) -> dict[date, float]:
+    """EPS is a ratio, so Q4 can't simply be full-year EPS minus nine-month EPS when the share count moved.
+    Use the quarter's own reported EPS; else Q4 net income / Q4 diluted shares; else that difference."""
+    reported: dict[date, float] = {}
+    for tag in METRICS["eps_diluted"][1]:
+        for k, v in flow_quarterly(_concept_entries(facts, tag), additive=False).items():
+            reported.setdefault(k, v)
+    shares = series.get("diluted_shares", {})
+    yearly: dict[date, float] = {}  # full-year weighted-average diluted shares, by year end
+    for tag in METRICS["diluted_shares"][1]:
+        for e in _concept_entries(facts, tag):
+            if e.get("start") and e.get("end") and 350 <= (_d(e["end"]) - _d(e["start"])).days <= 380:
+                yearly.setdefault(_d(e["end"]), float(e["val"]))
+    out = dict(series.get("eps_diluted", {}))
+    for end in out:
+        if end in reported:
+            continue
+        ni, sh = _match_end(end, series.get("net_income", {})), _match_end(end, shares)
+        if sh is None and _match_end(end, yearly):
+            # the year's average share count is (nearly) the mean of its four quarters' averages
+            earlier = sorted(d for d in shares if 0 < (end - d).days < 300)[-3:]
+            if len(earlier) == 3:
+                sh = 4 * _match_end(end, yearly) - sum(shares[d] for d in earlier)
+        if ni is not None and sh and sh > 0:
+            out[end] = ni / sh
+    return out
 
 
 def _match_end(target: date, values: dict[date, float], tolerance: int = 7) -> float | None:
@@ -219,13 +248,18 @@ def add_derived(df: pd.DataFrame) -> pd.DataFrame:
         return pd.to_numeric(df[c], errors="coerce") if c in df else pd.Series(np.nan, index=df.index, dtype="float64")
     if df["gross_profit"].isna().any():
         df["gross_profit"] = num("gross_profit").fillna(num("revenue") - num("cost_of_revenue"))
-    df["fcf"] = num("ocf") - num("capex").fillna(0)
+    # A company that never tags capital expenditure (or debt) is treated as having none; one that tags it in
+    # other quarters but not this one has a gap, and then free cash flow (or net cash) is left blank.
+    capex = num("capex")
+    df["fcf"] = num("ocf") - (capex.fillna(0) if capex.isna().all() else capex)
     df["total_debt"] = num("debt_noncurrent").fillna(0) + num("debt_current").fillna(0) + num("commercial_paper").fillna(0)
     df.loc[num("debt_noncurrent").isna() & num("debt_current").isna(), "total_debt"] = np.nan
+    debt = df["total_debt"]
     df["net_cash"] = (
         num("cash").fillna(0) + num("securities_current").fillna(0)
-        + num("securities_noncurrent").fillna(0) - df["total_debt"].fillna(0)
+        + num("securities_noncurrent").fillna(0) - (debt.fillna(0) if debt.isna().all() else debt)
     )
+    df.loc[num("cash").isna(), "net_cash"] = np.nan
     df["gross_margin"] = _safe_div(df["gross_profit"], df["revenue"])
     df["operating_margin"] = _safe_div(df["operating_income"], df["revenue"])
     df["net_margin"] = _safe_div(df["net_income"], df["revenue"])

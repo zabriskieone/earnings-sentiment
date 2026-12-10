@@ -10,6 +10,7 @@ the install instructions. Standard library only (runs on the release runner as-i
 from __future__ import annotations
 
 import argparse
+import sys
 import json
 import pathlib
 
@@ -61,4 +62,5 @@ if __name__ == "__main__":
     ap.add_argument("--signed", action="store_true")
     ap.add_argument("--repo", default=REPO)
     a = ap.parse_args()
-    print(render(a.version.lstrip("v"), a.signed, a.repo), end="")
+    # always UTF-8 (the notes use ⌘ and arrows; a Windows console may default to cp1252)
+    sys.stdout.buffer.write(render(a.version.lstrip("v"), a.signed, a.repo).encode("utf-8"))

@@ -186,7 +186,7 @@ def _cached_doc(client: EdgarClient, key: str) -> dict | None:
 def _store_doc(client: EdgarClient, key: str, data: dict) -> None:
     path = client.cache_dir / "sentiment" / f"{key}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data), encoding="utf-8")
+    config.atomic_write(path, json.dumps(data))
 
 
 def score_press_release(client: EdgarClient, pr: Filing, model_id: str | None) -> tuple[str | None, dict | None]:
