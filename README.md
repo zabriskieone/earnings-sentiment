@@ -44,8 +44,8 @@ Open **Terminal** and paste:
 curl -fsSL https://raw.githubusercontent.com/zabriskieone/earnings-sentiment/main/install-app.sh | bash
 ```
 
-It downloads the latest version for your Mac (Apple silicon or Intel), puts **EarningsPulse** in
-Applications and opens it. Run it again to update.
+It downloads the latest version for your Mac (Apple silicon or Intel; macOS 13 Ventura or later), puts
+**EarningsPulse** in Applications and opens it. Run it again to update.
 
 Or download the `.dmg` from the [latest release](https://github.com/zabriskieone/earnings-sentiment/releases/latest)
 (**arm64** = Apple silicon, **x64** = Intel), open it and drag the app to Applications. The app is signed

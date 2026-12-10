@@ -20,6 +20,7 @@ PDF, HTML and CSV reports now look like the app and show the same things, Apple 
 - Windows, Linux and Mac users without the app can run EarningsPulse in their browser with one command (see the README)
 - Fixed: Apple Intelligence: a busy model is retried automatically, and its errors are no longer all reported as "too long"
 - Fixed: Today said "All two of your companies"; it now says "Both"
+- Fixed: Intel Macs get a build again, and the app now says it needs macOS 13 (Ventura) or later, which its analysis engine already required
 
 ## 0.9.0: AI summaries you can trust (2026-12-09)
 

@@ -4,10 +4,29 @@
   "title": "Reports in the app's look",
   "summary": "PDF, HTML and CSV reports now look like the app and show the same things, Apple Intelligence is more dependable on Today, and a careful review made several numbers more accurate.",
   "highlights": [
-    {"title": "Reports in the app's look", "text": "PDF and HTML reports now show what the Analyze screen shows: the key numbers, the verdict, what changed, red flags, health, insider trades and your AI brief, in the same colours and type.", "image": "app-report.png", "open": "analyze:Overview"},
-    {"title": "A PDF you can share", "text": "A clean, print-ready report with every figure linked to its filing. The CSV is now real numbers for a spreadsheet, one column per measure.", "image": "app-report-pdf.png", "open": "analyze:Overview"},
-    {"title": "A steadier Today summary", "text": "When Apple Intelligence is busy, EarningsPulse now waits and tries again for you. If one sentence doesn't check out, only that sentence is left out, and the card tells you.", "open": "today"},
-    {"title": "Liquid Glass, smoother", "text": "The strip at the top of the window is now a soft blur that fades into the page, with no hard edge as you scroll.", "image": "app-liquid-glass.png", "open": "settings:appearance"}
+    {
+      "title": "Reports in the app's look",
+      "text": "PDF and HTML reports now show what the Analyze screen shows: the key numbers, the verdict, what changed, red flags, health, insider trades and your AI brief, in the same colours and type.",
+      "image": "app-report.png",
+      "open": "analyze:Overview"
+    },
+    {
+      "title": "A PDF you can share",
+      "text": "A clean, print-ready report with every figure linked to its filing. The CSV is now real numbers for a spreadsheet, one column per measure.",
+      "image": "app-report-pdf.png",
+      "open": "analyze:Overview"
+    },
+    {
+      "title": "A steadier Today summary",
+      "text": "When Apple Intelligence is busy, EarningsPulse now waits and tries again for you. If one sentence doesn't check out, only that sentence is left out, and the card tells you.",
+      "open": "today"
+    },
+    {
+      "title": "Liquid Glass, smoother",
+      "text": "The strip at the top of the window is now a soft blur that fades into the page, with no hard edge as you scroll.",
+      "image": "app-liquid-glass.png",
+      "open": "settings:appearance"
+    }
   ],
   "improvements": [
     "Health scores are stricter: negative equity, or debt against negative cash flow, now counts as weak, not strong",
@@ -20,6 +39,7 @@
   ],
   "fixes": [
     "Apple Intelligence: a busy model is retried automatically, and its errors are no longer all reported as \"too long\"",
-    "Today said \"All two of your companies\"; it now says \"Both\""
+    "Today said \"All two of your companies\"; it now says \"Both\"",
+    "Intel Macs get a build again, and the app now says it needs macOS 13 (Ventura) or later, which its analysis engine already required"
   ]
 }

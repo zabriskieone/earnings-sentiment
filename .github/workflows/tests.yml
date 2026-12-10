@@ -30,6 +30,15 @@ jobs:
       - run: pip install ruff shellcheck-py
       - name: Python
         run: ruff check src tests tools
+      - name: The lock file installs everywhere the app ships (ready-built packages only)
+        run: |
+          pip install uv
+          for plat in x86_64-apple-darwin aarch64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+            for py in 3.12 3.13; do
+              uv pip install --dry-run -r requirements.lock --python-platform "$plat" --python-version "$py" \
+                --only-binary :all: --target /tmp/lockcheck > /dev/null || { echo "::error::requirements.lock doesn't install on $plat, Python $py"; exit 1; }
+            done
+          done
       - name: Installer and start scripts
         run: |
           bash -n install.sh && bash -n start.sh && bash -n install-app.sh && bash -n "Start EarningsPulse.command"
