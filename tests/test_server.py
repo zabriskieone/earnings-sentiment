@@ -155,8 +155,9 @@ def test_portfolio_batch_runs_companies_one_by_one(client, monkeypatch):
 
     monkeypatch.setattr(server, "_run_job", fake_run)
     monkeypatch.setattr(server, "sec_user_agent", lambda: "Jane Doe jane@example.com")
-    b = server.Batch()
-    monkeypatch.setattr(server, "batch", b)
+    from earnings_sentiment import api_watch
+    b = api_watch.Batch()
+    monkeypatch.setattr(api_watch, "batch", b)
     r = client.post("/api/portfolio/analyse", json={"tickers": ["aapl", "BAD", "MSFT"]}, headers=H)
     assert r.status_code == 200
     b.thread.join(timeout=5)
