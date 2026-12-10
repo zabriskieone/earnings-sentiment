@@ -186,14 +186,18 @@ def web_item(client: EdgarClient, ticker: str, name: str, cik: str) -> dict:
             "recent": [_describe(f) for f in recent if f.filing_date >= date.today() - timedelta(days=WEB_ALERT_DAYS)]}
 
 
-def web_alerts(items: list[dict]) -> list[dict]:
-    """Alerts for the web: each recent filing of a followed company, newest first. The id is the
-    filing's accession number, so the browser can remember which ones were read."""
+def web_alerts(items: list[dict], since: dict[str, str] | None = None, read: set[str] | None = None) -> list[dict]:
+    """Alerts for the web, as on the Mac: each filing of a followed company since it was followed, newest
+    first. The id is the filing's accession number, which the browser remembers once read."""
+    since, read = since or {}, read or set()
     out = []
     for item in items:
         for f in item.get("recent") or []:
             filed = f["filed"]
-            out.append(f | {"id": f["accession"], "ticker": item["ticker"], "name": item["name"], "read": False,
+            if filed < since.get(item["ticker"], ""):
+                continue
+            out.append(f | {"id": f["accession"], "ticker": item["ticker"], "name": item["name"],
+                            "read": f["accession"] in read,
                             "created_at": time.mktime(date.fromisoformat(filed).timetuple()), "job_id": None})
     return sorted(out, key=lambda a: (a["filed"], a["accession"]), reverse=True)[:MAX_ALERTS]
 

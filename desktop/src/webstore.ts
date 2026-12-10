@@ -8,6 +8,7 @@ export const MAC_APP_URL = "https://github.com/zabriskieone/earnings-sentiment/r
 
 type Store = {
   watch: string[];               // followed tickers, newest last
+  added: Record<string, string>; // when each was followed (YYYY-MM-DD): alerts are filings after that, as on the Mac
   recent: string[];              // recently opened tickers, newest first
   read: string[];                // alert ids (SEC accession numbers) already read
   cleared: string[];             // alert ids cleared from the inbox
@@ -15,7 +16,8 @@ type Store = {
 };
 
 const KEY = "earningspulse.web.v1";
-const EMPTY: Store = { watch: [], recent: [], read: [], cleared: [], settings: {} };
+const EMPTY: Store = { watch: [], added: {}, recent: [], read: [], cleared: [], settings: {} };
+const today = () => new Date().toISOString().slice(0, 10);
 let mem: Store | null = null;
 
 function load(): Store {
@@ -25,6 +27,12 @@ function load(): Store {
     mem = raw ? { ...EMPTY, ...JSON.parse(raw) } : { ...EMPTY };
   } catch {
     mem = { ...EMPTY }; // private window or storage blocked: works for this visit only
+  }
+  // companies followed before follow dates were kept count from today (no burst of old alerts)
+  const missing = mem!.watch.filter((t) => !mem!.added?.[t]);
+  if (missing.length) {
+    mem = { ...mem!, added: { ...(mem!.added || {}), ...Object.fromEntries(missing.map((t) => [t, today()])) } };
+    save(mem);
   }
   return mem!;
 }
@@ -40,7 +48,8 @@ function save(s: Store) {
 
 export function webHeaders(): Record<string, string> {
   const s = load();
-  return { "X-EP-Watch": s.watch.join(","), "X-EP-Recent": s.recent.join(",") };
+  return { "X-EP-Watch": s.watch.map((t) => (s.added[t] ? `${t}@${s.added[t]}` : t)).join(","),
+           "X-EP-Recent": s.recent.join(","), "X-EP-Read": s.read.slice(-200).join(",") };
 }
 
 export function rememberOpened(ticker: string) {
@@ -94,7 +103,8 @@ export async function webLocal(path: string, init: RequestInit, forward: Forward
   }
   if (path === "/api/watchlist" && method === "POST") {
     const item = await forward<{ ticker: string }>("/api/watchlist", { method: "POST", body: JSON.stringify(body) });
-    save({ ...s, watch: keep(50)([...s.watch.filter((t) => t !== item.ticker), item.ticker]) });
+    save({ ...s, watch: keep(50)([...s.watch.filter((t) => t !== item.ticker), item.ticker]),
+           added: { ...s.added, [item.ticker]: s.added[item.ticker] ?? today() } });
     return item;
   }
   if (path === "/api/watchlist/bulk") {
@@ -110,7 +120,8 @@ export async function webLocal(path: string, init: RequestInit, forward: Forward
   }
   if (path.startsWith("/api/watchlist/") && method === "DELETE") {
     const t = decodeURIComponent(path.split("/").pop() || "").toUpperCase();
-    save({ ...s, watch: s.watch.filter((x) => x !== t) });
+    const { [t]: _gone, ...added } = s.added;
+    save({ ...s, watch: s.watch.filter((x) => x !== t), added });
     return { ok: true };
   }
   if (path === "/api/watchlist/check") return { new: [], busy: false };
@@ -122,8 +133,11 @@ export async function webLocal(path: string, init: RequestInit, forward: Forward
   }
   if (path === "/api/alerts" && method === "GET") {
     const all = await forward<Alert[]>("/api/alerts");
-    const read = new Set(s.read), cleared = new Set(s.cleared);
-    return all.filter((a) => !cleared.has(a.id)).map((a) => ({ ...a, read: read.has(a.id) }));
+    const ids = new Set(all.map((a) => a.id));
+    // keep only what's still in the inbox, so the lists (and the header that carries them) stay short
+    save({ ...load(), read: load().read.filter((x) => ids.has(x)), cleared: load().cleared.filter((x) => ids.has(x)) });
+    const read = new Set(load().read), cleared = new Set(load().cleared);
+    return all.filter((a) => !cleared.has(a.id)).map((a) => ({ ...a, read: a.read || read.has(a.id) }));
   }
   if (path === "/api/alerts/read") {
     const ids = body.id ? [body.id as string] : (await forward<Alert[]>("/api/alerts")).map((a) => a.id);

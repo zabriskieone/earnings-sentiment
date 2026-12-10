@@ -75,7 +75,8 @@ if web.WEB:
                 web.client_ip(request.headers, request.client.host if request.client else "")):
             return JSONResponse({"detail": "That's a lot of analyses in an hour. Please try again a little later, "
                                            "or get the free Mac app for unlimited use."}, status_code=429)
-        token = web.set_visitor(request.headers.get("x-ep-watch"), request.headers.get("x-ep-recent"))
+        token = web.set_visitor(request.headers.get("x-ep-watch"), request.headers.get("x-ep-recent"),
+                                request.headers.get("x-ep-read"))
         try:
             return await call_next(request)
         finally:
@@ -691,7 +692,7 @@ def serve_web() -> None:
     if not config.valid_user_agent(sec_user_agent()):
         raise SystemExit("Set SEC_USER_AGENT to a name and contact e-mail (the SEC requires it).")
     watchlist.WEB_SOURCE = _web_items
-    watchlist.WEB_ALERTS = lambda: watchlist.web_alerts(_web_items())
+    watchlist.WEB_ALERTS = lambda: watchlist.web_alerts(_web_items(), web.since(), web.read_ids())
     static = os.environ.get("EP_WEB_STATIC", "")
     if static and os.path.isdir(static):
         app.mount("/", StaticFiles(directory=static, html=True), name="app")
@@ -701,12 +702,17 @@ def serve_web() -> None:
 
 
 # --------------------------------------------------------------------------- the other routes
+if __name__ == "__main__":
+    # `python -m earnings_sentiment.server` runs this file as __main__, a second copy of the module. Start the
+    # importable copy instead, so the route modules below and the app they register on are one and the same.
+    from earnings_sentiment.server import main as _main
+
+    _main()
+    raise SystemExit(0)
+
 # They use this module as `core` (call-time lookups, so tests can replace what they need here).
 from . import api_ai, api_compare, api_front, api_system, api_watch  # noqa: E402
 
 for _routes in (api_system, api_watch, api_front, api_ai, api_compare):
     app.include_router(_routes.router)
 
-
-if __name__ == "__main__":
-    main()

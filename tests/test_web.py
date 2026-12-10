@@ -67,3 +67,21 @@ def test_mac_downloads_pick_each_disk_image(monkeypatch):
     def boom():
         raise OSError("offline")
     assert support.mac_downloads(fetch=boom)["files"] == {}  # falls back to the releases page
+
+
+def test_web_alerts_follow_the_mac_rules_since_followed_and_read():
+    d = lambda n: (date.today() - timedelta(days=n)).isoformat()
+    items = [{"ticker": "AAPL", "name": "Apple", "recent": [
+        {"form": "8-K", "accession": "new1", "filed": d(1), "kind": "news"},
+        {"form": "10-K", "accession": "old1", "filed": d(30), "kind": "report"}]}]
+    out = watchlist.web_alerts(items, since={"AAPL": d(5)}, read={"new1"})
+    assert [a["id"] for a in out] == ["new1"] and out[0]["read"] is True   # only filings since following
+
+
+def test_visitor_header_carries_follow_dates_and_read_ids():
+    tok = web.set_visitor("AAPL@2026-12-01,MSFT,bad@x", "", "0000320193-26-000123,not valid!,")
+    try:
+        assert web.watched() == ["AAPL", "MSFT", "BAD"] and web.since() == {"AAPL": "2026-12-01"}  # a bad date is dropped
+        assert web.read_ids() == {"0000320193-26-000123"}
+    finally:
+        web.reset_visitor(tok)

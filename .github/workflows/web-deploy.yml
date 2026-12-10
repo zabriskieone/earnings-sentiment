@@ -38,6 +38,8 @@ jobs:
           curl -fs localhost:8080/api/settings | grep -q '"web":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/api/backup)" = 403
           curl -fs localhost:8080/api/models | grep -q finbert
+          curl -fs localhost:8080/api/whatsnew | grep -q '"version"'          # release notes are packaged
+          curl -fs -H "X-EP-Watch: AAPL" localhost:8080/api/watchlist | grep -q '"items"'
           docker logs ep | tail -5
           docker rm -f ep
           docker images earningspulse-web --format 'Image size: {{.Size}}'

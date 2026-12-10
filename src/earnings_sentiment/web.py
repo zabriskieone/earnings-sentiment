@@ -4,9 +4,9 @@ On the Mac the engine belongs to one person and keeps their lists in its data fo
 shared, so nothing personal is stored on the server:
 
 - each visitor's followed companies live in their browser and arrive with every request in the
-  X-EP-Watch header (tickers only); recently opened companies arrive in X-EP-Recent;
-- alerts are worked out from the SEC's recent filings for those companies, and which ones were read is
-  remembered in the browser;
+  X-EP-Watch header (tickers and the date each was followed); recently opened companies arrive in X-EP-Recent;
+- alerts are the SEC filings since each company was followed, worked out from the SEC's filing list; which
+  ones were read is remembered in the browser and sent in X-EP-Read (SEC filing numbers);
 - what is shared is public: SEC downloads and finished analyses, cached for everyone;
 - Mac-only features (backups, storage, model downloads, AI summaries, exports to Downloads) are off.
 """
@@ -27,13 +27,31 @@ TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
 MAX_WATCH = 50
 MAX_RECENT = 20
 
-_visitor: contextvars.ContextVar[dict] = contextvars.ContextVar("ep_visitor", default={"watch": [], "recent": []})
+_visitor: contextvars.ContextVar[dict] = contextvars.ContextVar(
+    "ep_visitor", default={"watch": [], "recent": [], "since": {}, "read": set()})
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ACCESSION_RE = re.compile(r"^[0-9A-Za-z-]{10,25}$")
+
+
+def parse_watch(value: str | None, limit: int) -> tuple[list[str], dict[str, str]]:
+    """'AAPL@2026-12-10,MSFT' -> (tickers, {ticker: date followed})."""
+    tickers, since = [], {}
+    for raw in (value or "").split(","):
+        t, _, d = raw.strip().partition("@")
+        t = t.upper()
+        if TICKER_RE.match(t) and t not in tickers:
+            tickers.append(t)
+            if DATE_RE.match(d):
+                since[t] = d
+        if len(tickers) >= limit:
+            break
+    return tickers, since
 
 
 def parse_tickers(value: str | None, limit: int) -> list[str]:
     out: list[str] = []
     for raw in (value or "").split(","):
-        t = raw.strip().upper()
+        t = raw.strip().partition("@")[0].upper()
         if TICKER_RE.match(t) and t not in out:
             out.append(t)
         if len(out) >= limit:
@@ -41,9 +59,10 @@ def parse_tickers(value: str | None, limit: int) -> list[str]:
     return out
 
 
-def set_visitor(watch_header: str | None, recent_header: str | None) -> contextvars.Token:
-    return _visitor.set({"watch": parse_tickers(watch_header, MAX_WATCH),
-                         "recent": parse_tickers(recent_header, MAX_RECENT)})
+def set_visitor(watch_header: str | None, recent_header: str | None, read_header: str | None = None) -> contextvars.Token:
+    watch, since = parse_watch(watch_header, MAX_WATCH)
+    read = {x.strip() for x in (read_header or "").split(",")[:300] if ACCESSION_RE.match(x.strip())}
+    return _visitor.set({"watch": watch, "recent": parse_tickers(recent_header, MAX_RECENT), "since": since, "read": read})
 
 
 def reset_visitor(token: contextvars.Token) -> None:
@@ -56,6 +75,15 @@ def watched() -> list[str]:
 
 def recent() -> list[str]:
     return list(_visitor.get()["recent"])
+
+
+def since() -> dict[str, str]:
+    """When the visitor followed each company (alerts are filings after that, as on the Mac)."""
+    return dict(_visitor.get().get("since") or {})
+
+
+def read_ids() -> set[str]:
+    return set(_visitor.get().get("read") or set())
 
 
 # --------------------------------------------------------------------------- what the web leaves out

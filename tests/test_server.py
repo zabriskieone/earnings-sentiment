@@ -259,3 +259,16 @@ def test_csv_report_is_numbers_not_text():
     assert all(h.endswith(("_usd", "_yoy", "_qoq", "_margin", "_ratio", "_equity", "_pct", "_score", "_z2", "_assets",
                            "_model", "_dictionary", "_available", "index", "words", "shares", "flags")) for h in headers), headers
     _ = csv, _io  # (full CSV is checked end to end with a real analysis)
+
+
+def test_engine_starts_with_python_dash_m(tmp_path):
+    """start.sh, start.bat and Docker run `python -m earnings_sentiment.server`; it must start (it once didn't)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = dict(os.environ, EARNINGSPULSE_DATA_DIR=str(tmp_path), PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
+    r = subprocess.run([sys.executable, "-m", "earnings_sentiment.server", "--selftest"], env=env,
+                       capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stderr[-2000:]
