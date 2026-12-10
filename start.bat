@@ -45,7 +45,7 @@ if not exist ".venv\.installed" (
   echo.
   echo   [2/6] Installing app packages ^(~150 MB, usually 1-3 minutes^) ...
   "%PYV%" -m pip install --quiet --upgrade pip >nul 2>nul
-  "%PYV%" -m pip install --disable-pip-version-check -r requirements.txt || (echo   Package install failed. & pause & exit /b 1)
+  "%PYV%" -m pip install --disable-pip-version-check -r requirements.lock || (echo   Package install failed. & pause & exit /b 1)
   "%PYV%" -m pip install --disable-pip-version-check --quiet --no-deps -e . || (echo   Could not install the app itself. & pause & exit /b 1)
   echo done> ".venv\.installed"
 )
@@ -82,6 +82,11 @@ if not exist "desktop\dist\index.html" (
     curl -fsL -o "%TEMP%\EarningsPulse_app.zip" "https://github.com/zabriskieone/earnings-sentiment/releases/latest/download/EarningsPulse_app.zip" || (
       echo   Could not download the app screens. Install Node.js from https://nodejs.org and run this file again.
       pause & exit /b 1)
+    curl -fsL -o "%TEMP%\EarningsPulse_SHA256SUMS" "https://github.com/zabriskieone/earnings-sentiment/releases/latest/download/SHA256SUMS" && (
+      "%PYV%" -c "import hashlib,sys; w={l.split()[1].lstrip('*'):l.split()[0] for l in open(sys.argv[2]) if l.strip()}.get('EarningsPulse_app.zip'); sys.exit(0 if w==hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "%TEMP%\EarningsPulse_app.zip" "%TEMP%\EarningsPulse_SHA256SUMS" || (
+        echo   The downloaded screens don't match the release's checksum. Please try again.
+        pause & exit /b 1)
+    )
     "%PYV%" -m zipfile -e "%TEMP%\EarningsPulse_app.zip" desktop\dist || (echo   Could not unpack the app screens. & pause & exit /b 1)
     del "%TEMP%\EarningsPulse_app.zip"
   )

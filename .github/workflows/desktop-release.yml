@@ -82,7 +82,7 @@ jobs:
           path: apple-ai
       - name: Freeze the analysis engine
         run: |
-          pip install -r requirements.txt pyinstaller
+          pip install -r requirements.lock pyinstaller
           if [ "${{ matrix.arch }}" = arm64 ]; then
             # llama.cpp with Metal for the open AI model (Apple silicon only); compiled here, a few minutes
             CMAKE_ARGS="-DGGML_METAL=on" pip install "llama-cpp-python==0.3.38"
@@ -241,4 +241,6 @@ jobs:
           if [ "$SIGN" = true ]; then SIGNED=--signed; else SIGNED=; fi
           python3 tools/release_notes.py "${VERSION}" $SIGNED --repo "${{ github.repository }}" > notes.md
           title=$(python3 -c "import json,sys,pathlib; p=pathlib.Path('src/earnings_sentiment/whatsnew/'+sys.argv[1]+'.json'); print(json.loads(p.read_text())['title'] if p.exists() else '')" "${VERSION}")
+          # checksums for every download, verified by the installers before anything is unpacked
+          (cd out && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           gh release create "v${VERSION}" out/* --target "${{ github.sha }}" --title "EarningsPulse ${VERSION}${title:+: $title}" --notes-file notes.md

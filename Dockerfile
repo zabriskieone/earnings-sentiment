@@ -15,8 +15,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     EP_WEB=1 EP_WEB_STATIC=/app/web EARNINGSPULSE_MODELS_DIR=/app/models EARNINGSPULSE_DATA_DIR=/data PORT=8080
 WORKDIR /app
-COPY requirements.txt pyproject.toml README.md LICENSE ./
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements.lock pyproject.toml README.md LICENSE ./
+RUN pip install -r requirements.lock
 COPY src ./src
 RUN pip install --no-deps . \
  && python -c "from earnings_sentiment import models; models.download('finbert'); print(models.installed_models())"

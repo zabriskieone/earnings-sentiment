@@ -49,6 +49,14 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 say "Downloading EarningsPulse $TAG ..."
 curl -fL --progress-bar "$URL" -o "$TMP/app.zip" || die "Download failed."
+# Check the download against the release's published checksums (releases from 0.10 on have them)
+SUMS_URL="https://github.com/$REPO/releases/download/$TAG/SHA256SUMS"
+if curl -fsSL "$SUMS_URL" -o "$TMP/SHA256SUMS" 2>/dev/null; then
+  WANT="$(grep " ${URL##*/}\$" "$TMP/SHA256SUMS" | cut -d' ' -f1)"
+  GOT="$(shasum -a 256 "$TMP/app.zip" | cut -d' ' -f1)"
+  [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] || die "The download doesn't match the release's checksum. Nothing was installed; please try again."
+  ok "Checksum verified"
+fi
 
 say "Installing to $DEST ..."
 osascript -e 'quit app "EarningsPulse"' >/dev/null 2>&1 || true

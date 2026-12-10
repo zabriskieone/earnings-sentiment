@@ -19,8 +19,10 @@ def _zip(files: dict[str, bytes]) -> bytes:
 
 
 class _Resp:
-    def __init__(self, data: bytes):
-        self.data = data
+    def __init__(self, data: bytes, start: int = 0):
+        self.data = data[start:]
+        self.status_code = 206 if start else 200
+        self.headers = {"Content-Length": str(len(self.data))}
 
     def __enter__(self):
         return self
@@ -45,7 +47,10 @@ def registry(tmp_path, monkeypatch):
                  "sha256": hashlib.sha256(good).hexdigest()}]
     served = {"data": good}
     monkeypatch.setattr(models, "fetch_manifest", lambda force=False: manifest)
-    monkeypatch.setattr(models.requests, "get", lambda url, **kw: _Resp(served["data"]))
+    def get(url, headers=None, **kw):
+        start = int(headers["Range"].split("=")[1].rstrip("-")) if headers and "Range" in headers else 0
+        return _Resp(served["data"], start)
+    monkeypatch.setattr(models.requests, "get", get)
     return manifest, served
 
 
@@ -88,3 +93,19 @@ def test_cannot_activate_missing_model(registry):
 def test_display_names():
     assert models.display_name("finbert-tone") == "FinBERT-tone"
     assert models.display_name(None) == "Loughran-McDonald dictionary"
+
+
+def test_interrupted_download_resumes(registry):
+    manifest, served = registry
+    part = models.models_dir() / "finbert.zip.part"
+    part.write_bytes(served["data"][:300])  # what an earlier, interrupted download left behind
+    models.download("finbert")
+    assert models.is_installed("finbert") and not part.exists()
+
+
+def test_wrong_size_is_refused_before_installing(registry, monkeypatch):
+    manifest, served = registry
+    monkeypatch.setattr(models.requests, "get", lambda url, **kw: _Resp(served["data"] + b"extra"))
+    with pytest.raises(models.ModelError, match="should be"):
+        models.download("finbert")
+    assert not models.is_installed("finbert")

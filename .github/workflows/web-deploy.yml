@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths: ["src/**", "desktop/src/**", "desktop/public/**", "desktop/package*.json", "desktop/index.html",
-            "packaging/web/**", "Dockerfile", "requirements.txt", "pyproject.toml", ".github/workflows/web-deploy.yml"]
+            "packaging/web/**", "Dockerfile", "requirements.txt", "requirements.lock", "pyproject.toml", ".github/workflows/web-deploy.yml"]
 
 permissions:
   contents: read

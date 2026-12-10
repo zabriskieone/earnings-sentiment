@@ -288,6 +288,10 @@ tests/                         offline tests (pytest)
 docs/METHODOLOGY.md            how every number is computed
 ```
 
+**Dependencies**: `requirements.txt` lists what EarningsPulse needs; installs (start scripts, Docker, the Mac
+build) use `requirements.lock`, which pins exact versions for every platform. After changing `requirements.txt`,
+run `uv pip compile requirements.txt --universal --python-version 3.10 -o requirements.lock`.
+
 **Release notes** live in `src/earnings_sentiment/whatsnew/<version>.json`. The app shows them after an
 update and the release build turns them into the GitHub release page; see any existing file for the format,
 then run `python tools/whatsnew_thumbs.py`. Every version is listed in [CHANGELOG.md](CHANGELOG.md).

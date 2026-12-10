@@ -114,3 +114,16 @@ def test_every_version_number_matches():
         "Cargo.toml": re.search(r'(?m)^version = "([^"]+)"', (root / "desktop/src-tauri/Cargo.toml").read_text()).group(1),
     }
     assert all(v == __version__ for v in found.values()), found
+
+
+def test_lock_file_covers_every_direct_dependency():
+    """requirements.lock must pin each package in requirements.txt (regenerate it after editing that file)."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    direct = {re.split(r"[<>=!~\[ ;]", line.strip())[0].lower().replace("_", "-")
+              for line in (root / "requirements.txt").read_text(encoding="utf-8").splitlines()
+              if line.strip() and not line.startswith("#")}
+    pinned = {line.split("==")[0].strip().lower().replace("_", "-")
+              for line in (root / "requirements.lock").read_text(encoding="utf-8").splitlines() if "==" in line}
+    assert direct <= pinned, direct - pinned

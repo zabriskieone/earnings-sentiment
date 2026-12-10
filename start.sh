@@ -131,7 +131,7 @@ req_hash() {
   "$PYV" - "$FINBERT" <<'PY'
 import hashlib, sys
 h = hashlib.sha256(sys.argv[1].encode())
-for f in ("requirements.txt",):
+for f in ("requirements.lock",):
     with open(f, "rb") as fh:
         h.update(fh.read())
 print(h.hexdigest())
@@ -145,7 +145,7 @@ else
   "$PYV" -m pip install --quiet --upgrade pip > /dev/null 2>&1 || true
   run_task "Installing app packages (~150 MB, usually 1-3 minutes)" "$LOG_DIR/pip-app.log" \
     "grep -c '^Collecting' '$LOG_DIR/pip-app.log' | sed 's/$/ packages fetched/'" -- \
-    "${PIP[@]}" -r requirements.txt || die "Package install failed (full log: $LOG_DIR/pip-app.log)"
+    "${PIP[@]}" -r requirements.lock || die "Package install failed (full log: $LOG_DIR/pip-app.log)"
   "${PIP[@]}" --no-deps -e . > "$LOG_DIR/pip-self.log" 2>&1 || die "Could not install the app itself (log: $LOG_DIR/pip-self.log)"
   req_hash > "$STAMP"
 fi
@@ -197,6 +197,14 @@ else
   run_task "Downloading the app screens (~6 MB)" "$LOG_DIR/ui-download.log" "" -- \
     curl -fL -o "$UI_ZIP" "https://github.com/zabriskieone/earnings-sentiment/releases/latest/download/EarningsPulse_app.zip" \
     || die "Could not download the app screens. Install Node.js (https://nodejs.org) and run this again to build them."
+  if curl -fsSL -o "$LOG_DIR/SHA256SUMS" "https://github.com/zabriskieone/earnings-sentiment/releases/latest/download/SHA256SUMS" 2>/dev/null; then
+    "$PYV" - "$UI_ZIP" "$LOG_DIR/SHA256SUMS" <<'PY' || die "The downloaded screens don't match the release's checksum. Please try again."
+import hashlib, sys
+want = {l.split()[1].lstrip("*"): l.split()[0] for l in open(sys.argv[2]) if l.strip()}.get("EarningsPulse_app.zip")
+got = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
+sys.exit(0 if want == got else 1)
+PY
+  fi
   rm -rf "$UI_DIR" && mkdir -p "$UI_DIR" && "$PYV" -m zipfile -e "$UI_ZIP" "$UI_DIR" && rm -f "$UI_ZIP"
   ok "Downloaded"
 fi

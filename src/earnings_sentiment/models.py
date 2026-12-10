@@ -237,12 +237,29 @@ def download(model_id: str, progress: Callable[[DownloadState], None] | None = N
     st.total = int(info["size_bytes"])
     target = models_dir() / model_id
     part = models_dir() / f"{model_id}.zip.part"
+    keep_part = False  # an interrupted download is kept so the next try resumes where it stopped
     try:
         st.status = "downloading"
         sha = hashlib.sha256()
-        with requests.get(f"{RELEASE_BASE}/{info['file']}", stream=True, timeout=30) as resp:
+        have = part.stat().st_size if part.exists() else 0
+        if have > st.total:
+            part.unlink()
+            have = 0
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        with requests.get(f"{RELEASE_BASE}/{info['file']}", stream=True, timeout=30, headers=headers) as resp:
             resp.raise_for_status()
-            with part.open("wb") as fh:
+            resuming = have and resp.status_code == 206
+            expected = st.total - (have if resuming else 0)
+            length = resp.headers.get("Content-Length")
+            if length is not None and int(length) != expected:  # wrong file or wrong size: stop before writing
+                raise ModelError(f"The download is {int(length):,} bytes but should be {expected:,}. Please try again later.")
+            if resuming:
+                with part.open("rb") as fh:  # the checksum covers the bytes we already have
+                    for chunk in iter(lambda: fh.read(1 << 20), b""):
+                        sha.update(chunk)
+                st.done = have
+            keep_part = True
+            with part.open("ab" if resuming else "wb") as fh:
                 for chunk in resp.iter_content(chunk_size=1 << 20):
                     if st.cancel.is_set():
                         st.status = "cancelled"
@@ -250,10 +267,13 @@ def download(model_id: str, progress: Callable[[DownloadState], None] | None = N
                     fh.write(chunk)
                     sha.update(chunk)
                     st.done += len(chunk)
+                    if st.done > st.total:
+                        raise ModelError("The download is larger than expected. Please try again.")
                     if progress:
                         progress(st)
         st.status = "verifying"
-        if sha.hexdigest() != info["sha256"]:
+        keep_part = False
+        if st.done != st.total or sha.hexdigest() != info["sha256"]:
             raise ModelError("Checksum mismatch: the download was corrupted. Please try again.")
         st.status = "installing"
         staging = models_dir() / f"{model_id}.staging"
@@ -274,7 +294,8 @@ def download(model_id: str, progress: Callable[[DownloadState], None] | None = N
         st.error = str(exc)
         raise
     finally:
-        part.unlink(missing_ok=True)
+        if not keep_part or st.status == "done":
+            part.unlink(missing_ok=True)
 
 
 def start_download(model_id: str) -> dict:
