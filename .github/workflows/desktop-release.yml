@@ -126,6 +126,7 @@ jobs:
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           sed -i '' -E "s/\"version\": \"[^\"]+\"/\"version\": \"$VERSION\"/" src-tauri/tauri.conf.json
           sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$VERSION\"/" src-tauri/Cargo.toml
+          sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$VERSION\"/" ../pyproject.toml
           if [ "$SIGN" = true ]; then
             python3 -c 'import json,os,sys; p="src-tauri/tauri.conf.json"; c=json.load(open(p)); c["bundle"]["macOS"]["signingIdentity"]=os.environ["SIGN_ID"]; json.dump(c,open(p,"w"),indent=2)'
           fi

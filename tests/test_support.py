@@ -97,3 +97,20 @@ def test_diagnostics_hide_identity(client, tmp_path):
 def test_settings_text_scale_and_tour(client):
     r = client.put("/api/settings", json={"text_scale": 9, "tour_done": True}, headers=H).json()
     assert r["text_scale"] == 1.5 and r["tour_done"] is True
+
+
+def test_every_version_number_matches():
+    """pyproject, the engine, the app, Tauri and Cargo must all carry the same version."""
+    import json
+    import re
+    from pathlib import Path
+
+    from earnings_sentiment import __version__
+    root = Path(__file__).resolve().parents[1]
+    found = {
+        "pyproject.toml": re.search(r'(?m)^version = "([^"]+)"', (root / "pyproject.toml").read_text()).group(1),
+        "package.json": json.loads((root / "desktop/package.json").read_text())["version"],
+        "tauri.conf.json": json.loads((root / "desktop/src-tauri/tauri.conf.json").read_text())["version"],
+        "Cargo.toml": re.search(r'(?m)^version = "([^"]+)"', (root / "desktop/src-tauri/Cargo.toml").read_text()).group(1),
+    }
+    assert all(v == __version__ for v in found.values()), found
