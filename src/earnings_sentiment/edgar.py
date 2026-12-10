@@ -6,10 +6,9 @@ Fair access policy: https://www.sec.gov/os/accessing-edgar-data
 
 from __future__ import annotations
 
-import re
-
 import hashlib
 import json
+import re
 import threading
 import time
 from dataclasses import dataclass

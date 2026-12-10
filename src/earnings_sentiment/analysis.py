@@ -10,12 +10,12 @@ from typing import Callable
 import pandas as pd
 
 from . import config
+from . import insiders as insiders_mod
 from .edgar import Company, EdgarClient, EdgarError, Filing, match_press_release
 from .financials import quarterly_table
 from .health import health_band, piotroski, scorecard
-from .redflags import red_flags
-from . import insiders as insiders_mod
 from .periods import FiscalQuarter, fiscal_quarter
+from .redflags import red_flags
 from .sentiment import FinBertUnavailable, finbert_available, load_lm_dictionary, score_document
 from .textextract import clean_press_release, extract_section, html_to_text
 

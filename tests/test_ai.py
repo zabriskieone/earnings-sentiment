@@ -194,6 +194,7 @@ def test_placeholder_ellipses_are_stripped_and_long_week_summaries_trimmed():
 def test_secrets_are_private_from_the_start_and_a_damaged_file_is_kept(tmp_path, monkeypatch):
     import os
     import stat
+
     from earnings_sentiment import secretstore
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     secretstore.save("anthropic_key", "sk-ant-1")

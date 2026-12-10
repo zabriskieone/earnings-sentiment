@@ -8,7 +8,8 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from earnings_sentiment import config, discover, earnings_calendar as cal, models, server, support
+from earnings_sentiment import config, discover, models, server, support
+from earnings_sentiment import earnings_calendar as cal
 from earnings_sentiment.edgar import Company
 
 CSV = """symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay

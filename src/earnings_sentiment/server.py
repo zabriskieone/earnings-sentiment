@@ -13,22 +13,22 @@ so other local programs or web pages cannot drive it.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import io
 import json
 import math
 import os
 import platform
-import sys
 import re
-import shutil
 import secrets
+import shutil
+import sys
 import threading
 import time
 import uuid
 from collections import OrderedDict
+from datetime import date
 from typing import Any
-
-import asyncio
 
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -36,10 +36,30 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import __version__, ai_engines, ai_summary, changes, charts, compare, config, discover, earnings_calendar, explain, logos, models, news, redflags, secretstore, support, today, watchlist, web, whatsnew
+from . import (
+    __version__,
+    ai_engines,
+    ai_summary,
+    changes,
+    charts,
+    compare,
+    config,
+    discover,
+    earnings_calendar,
+    explain,
+    logos,
+    models,
+    news,
+    redflags,
+    secretstore,
+    support,
+    today,
+    watchlist,
+    web,
+    whatsnew,
+)
 from .analysis import SECTIONS, Analysis, analyze
 from .edgar import FACTS_URL, EdgarClient, EdgarError, Filing
-from datetime import date
 from .health import METRIC_LABELS
 from .narrative import build_insights, verdict
 from .report import build_html, build_pdf, data_table, kpis, metric_value

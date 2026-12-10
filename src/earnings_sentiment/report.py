@@ -18,12 +18,12 @@ from fpdf import FPDF  # noqa: E402
 from jinja2 import Template  # noqa: E402
 
 from .analysis import SECTIONS, Analysis  # noqa: E402
-from .charts import NEGATIVE, POSITIVE, SERIES, all_charts  # noqa: E402
-from .health import METRIC_LABELS, PERCENT_METRICS  # noqa: E402
-from .narrative import build_insights, money, pct, verdict  # noqa: E402
 from .brand import APP_NAME, GRADIENT, TAGLINE  # noqa: E402
-from .logos import logo_html, logo_png  # noqa: E402
+from .charts import NEGATIVE, SERIES, all_charts  # noqa: E402
 from .explain import CHART_GUIDES, GLOSSARY, guide_html  # noqa: E402
+from .health import METRIC_LABELS, PERCENT_METRICS  # noqa: E402
+from .logos import logo_html, logo_png  # noqa: E402
+from .narrative import build_insights, money, pct, verdict  # noqa: E402
 
 DISCLAIMER = (
     "Hobby research tool. Automated text and ratio analysis of public SEC filings; "

@@ -10,9 +10,9 @@ the install instructions. Standard library only (runs on the release runner as-i
 from __future__ import annotations
 
 import argparse
-import sys
 import json
 import pathlib
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES = ROOT / "src" / "earnings_sentiment" / "whatsnew"

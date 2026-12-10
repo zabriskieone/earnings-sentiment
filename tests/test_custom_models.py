@@ -35,7 +35,8 @@ def tiny_model(folder, id2label=None, extra_input=None):
     m = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
     m.ir_version = 8
     onnx.save(m, str(folder / "model.onnx"))
-    from tokenizers import Tokenizer, models as tm, pre_tokenizers
+    from tokenizers import Tokenizer, pre_tokenizers
+    from tokenizers import models as tm
 
     vocab = {"[PAD]": 0, "[UNK]": 1, **{w: i + 2 for i, w in enumerate("revenue increased decreased the and of".split())}}
     tok = Tokenizer(tm.WordLevel(vocab, unk_token="[UNK]"))

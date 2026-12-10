@@ -1,14 +1,74 @@
 name: tests
 on: [push, pull_request]
+
 jobs:
-  test:
+  python:
+    name: engine (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.12" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
-      - run: pytest -q
-      - name: Check installer scripts
-        run: bash -n install.sh && bash -n start.sh && bash -n "Start EarningsPulse.command"
+      - run: pip install ruff shellcheck-py
+      - name: Python
+        run: ruff check src tests tools
+      - name: Installer and start scripts
+        run: |
+          bash -n install.sh && bash -n start.sh && bash -n install-app.sh && bash -n "Start EarningsPulse.command"
+          shellcheck -S warning install.sh start.sh install-app.sh "Start EarningsPulse.command" packaging/web/setup-gcp.sh
+
+  app:
+    name: app (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: npx tsc --noEmit
+        working-directory: desktop
+      - name: Web build
+        run: VITE_WEB=1 npx vite build --outDir dist-web
+        working-directory: desktop
+
+  shell:
+    name: Mac app shell (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries Tauri needs on Linux
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: cargo check
+        working-directory: desktop/src-tauri
+        run: |
+          # cargo check only needs the bundled engine and the built screens to exist, not their contents
+          mkdir -p ../dist ../../engine-dist/earningspulse-engine
+          [ -f ../dist/index.html ] || echo '<!doctype html><title>EarningsPulse</title>' > ../dist/index.html
+          touch ../../engine-dist/earningspulse-engine/.placeholder
+          cargo check --locked

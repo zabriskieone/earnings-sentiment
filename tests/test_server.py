@@ -172,7 +172,7 @@ def test_bulk_add_needs_identity(client):
 
 def test_portfolio_uses_each_companys_newest_analysis(client, tmp_path):
     import json
-    from earnings_sentiment import watchlist
+
     (tmp_path / "history.json").write_text(json.dumps([
         {"ticker": "AAPL", "model_id": None, "health": 81, "revenue_yoy": 0.12, "analysed_at": 2},
         {"ticker": "AAPL", "model_id": "dictionary", "health": 70, "analysed_at": 1}]))
