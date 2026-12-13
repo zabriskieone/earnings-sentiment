@@ -1,5 +1,5 @@
 # Cloud Run service for EarningsPulse on the web. The deploy workflow fills in the ${...} values.
-# One small instance at most (bounds cost, and keeps running analyses in one place); none when idle.
+# One instance at most (bounds cost, and keeps running analyses in one place); none when idle.
 apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
@@ -12,6 +12,9 @@ spec:
         autoscaling.knative.dev/maxScale: "1"
         run.googleapis.com/execution-environment: gen2
         run.googleapis.com/startup-cpu-boost: "true"
+        # Analyses run in a background thread, so keep the CPU on between requests (instance-based billing).
+        # With request-based billing the CPU is throttled between status checks and an analysis took ~30 min.
+        run.googleapis.com/cpu-throttling: "false"
     spec:
       containerConcurrency: 40
       timeoutSeconds: 300
@@ -25,7 +28,7 @@ spec:
               value: "${SEC_USER_AGENT}"
           resources:
             limits:
-              cpu: "1"
+              cpu: "2"
               memory: 2Gi
           volumeMounts:
             - name: shared
