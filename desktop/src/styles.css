@@ -943,6 +943,8 @@ button.list-row:hover b { color: var(--accent); }
   .hero .hero-actions { position: static; order: 2; flex-wrap: wrap; }
   .hero h1 { font-size: 24px; }
   .tabs::-webkit-scrollbar { display: none; }
-  .palette, .cmdk { width: calc(100vw - 20px) !important; max-width: none; }
+  .overlay, .overlay.top { padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px 10px; }
+  .palette { width: 100%; }
+  .palette-input input { min-width: 0; }
   .wn-backdrop { padding: 10px; }
 }
