@@ -6,6 +6,7 @@ import {
 } from "./api";
 import { CompanyLogo, Icon } from "./components";
 import { WeekBrief } from "./AI";
+import { FIRST_RUN } from "./webstore";
 
 // v0.8 "front door": Today, Discover, Alerts, the News tab and the first-run Welcome.
 
@@ -88,7 +89,7 @@ export function TodayPage({ open, goDiscover, goPortfolio, goAlerts, goSettings,
         <div>
           <span className="kicker muted-k">{longDate(d.date)}</span>
           <h1 className="display">{d.headline ?? "Your companies haven't been analysed yet."}</h1>
-          <p className="lede">{d.headline ? d.lede : "They're being analysed in the background now, about a minute each the first time. This page fills in as each one finishes."}</p>
+          <p className="lede">{d.headline ? d.lede : `They're being analysed in the background now, ${FIRST_RUN} each the first time. This page fills in as each one finishes.`}</p>
         </div>
         <button className="btn" onClick={check} disabled={checking || !secOk}><Icon name="refresh" size={15} /> {checking ? "Checking…" : "Check filings"}</button>
       </div>
@@ -569,7 +570,7 @@ export function Welcome({ settings, onDone }: { settings: Settings | null; onDon
               <button className="btn primary" onClick={() => finish()} disabled={busy || !picked.length}>
                 {busy ? <><span className="spinner" /> Setting up…</> : picked.length ? `Follow ${picked.length} compan${picked.length === 1 ? "y" : "ies"}` : "Pick at least one"}</button>
             </div>
-            <p className="muted small">Each company is analysed once in the background (about a minute each the first time).</p>
+            <p className="muted small">Each company is analysed once in the background ({FIRST_RUN} each the first time).</p>
           </>
         )}
       </div>

@@ -3,6 +3,8 @@
 // The list of followed (and recently opened) tickers goes to the server with every request.
 
 export const isWeb = import.meta.env.VITE_WEB === "1";
+/** How long a company's first analysis takes: the web server has 2 CPUs and shares them; a Mac is faster. */
+export const FIRST_RUN = isWeb ? "a few minutes" : "about a minute";
 
 export const MAC_APP_URL = "https://github.com/zabriskieone/earnings-sentiment/releases/latest";
 

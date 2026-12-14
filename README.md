@@ -8,6 +8,8 @@ EarningsPulse reads what US companies file with the SEC every quarter and tells 
 whether things are getting better or worse, and why. It is a free Mac app, and the same app runs in your
 browser on Mac, Windows or Linux.
 
+**Try it now, nothing to install: [earningspulse.zabriskielabs.com](https://earningspulse.zabriskielabs.com)**
+
 ![EarningsPulse Today screen](docs/images/app-today-light.png)
 
 For every company that files 10-Q and 10-K reports with the SEC, it shows:
@@ -88,7 +90,9 @@ Prefer to read before you run? The scripts are short: [`install.sh`](install.sh)
 
 ### Web version
 
-A hosted web version, with nothing to install, is on its way. Until then, use the browser version above.
+The hosted web version is at **[earningspulse.zabriskielabs.com](https://earningspulse.zabriskielabs.com)**: nothing to
+install, and your followed companies stay in your own browser. A company's first analysis takes a few minutes;
+after that it opens in seconds for everyone. AI summaries are in the Mac app only.
 
 To host the web version yourself (your followed companies stay in each visitor's browser; AI summaries
 are off):

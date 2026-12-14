@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, openExternal, type Company, type UpdateInfo } from "./api";
 import { NotesView } from "./WhatsNew";
 import { AppMark, Icon } from "./components";
+import { FIRST_RUN } from "./webstore";
 
 // v0.5: update banner, first-run tour, command palette (⌘K), keyboard shortcuts.
 
@@ -47,7 +48,7 @@ export const TOUR: TourStep[] = [
   { icon: "compass", nav: "discover", title: "Discover companies",
     body: "Rankings across every company that files with the SEC (fastest growth, biggest margin gains, profit growth), who is expected to report this week, and what was just filed." },
   { icon: "analyze", nav: "analyze", title: "Deep-dive any company",
-    body: "Search by ticker or name. The tabs cover financials, tone, what changed in the text, health and red flags, insider trades, and the company's news. The first analysis takes about a minute; after that it opens in seconds." },
+    body: "Search by ticker or name. The tabs cover financials, tone, what changed in the text, health and red flags, insider trades, and the company's news. The first analysis takes " + FIRST_RUN + "; after that it opens in seconds." },
   { icon: "bell", nav: "alerts", title: "Alerts",
     body: "While the app is open it checks the SEC every 30 minutes. New results, reports, red flags and announcements land in Alerts, and as Mac notifications if you want them." },
   { icon: "guide", nav: "guide", title: "Stuck? Open the Guide",
