@@ -189,7 +189,7 @@ export default function Analyze({ theme, guide, secOk, goSettings, goModels, ope
         <>
           <div className="page-head" data-tauri-drag-region>
             <h2 data-tauri-drag-region>Analyze a company</h2>
-            <p className="muted" data-tauri-drag-region>Pick a company, how far back to look and which tone model to use. Everything runs on your Mac.</p>
+            <p className="muted" data-tauri-drag-region>Pick a company, how far back to look and which tone model to use.{isWeb ? "" : " Everything runs on your Mac."}</p>
           </div>
           {notices}
           <div className="launch">

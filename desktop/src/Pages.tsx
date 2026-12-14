@@ -211,7 +211,7 @@ export function SettingsPage({ settings, onSaved, theme, setTheme, goModels, tex
   glass: Settings["glass"]; setGlass: (g: Settings["glass"]) => void;
   section?: { id: string; at: number } | null; history: Notes[]; openWhatsNew: () => void; showMe: (t: string) => void;
 }) {
-  const [sec, setSec] = useState<string>(section?.id ?? "identity");
+  const [sec, setSec] = useState<string>(section?.id ?? (isWeb ? "appearance" : "identity"));
   useEffect(() => { if (section) setSec(section.id); }, [section]);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string; path?: string } | null>(null);
   const [diag, setDiag] = useState("");

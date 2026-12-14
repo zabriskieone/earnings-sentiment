@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   ALERT_KIND_LABEL, alertText, alertTitle, api, openExternal, shortDate, shortName, whenOfDay,
   type Alert, type AlertKind, type Company, type JustFiled, type LeadersResponse, type NewsResponse,
@@ -6,7 +6,7 @@ import {
 } from "./api";
 import { CompanyLogo, Icon } from "./components";
 import { WeekBrief } from "./AI";
-import { FIRST_RUN } from "./webstore";
+import { FIRST_RUN, isWeb } from "./webstore";
 
 // v0.8 "front door": Today, Discover, Alerts, the News tab and the first-run Welcome.
 
@@ -17,10 +17,33 @@ const sgn = (v: number, d = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(
 const pct = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + (Math.abs(v) * 100).toFixed(Math.abs(v) >= 1 ? 0 : 1) + "%";
 const dirOf = (v?: string | null) => (v?.startsWith("Improving") ? "up" : v?.startsWith("Deteriorating") ? "down" : v ? "flat" : "");
 
+// A heartbeat line that fills its width: it draws in once, then a bright pulse sweeps along it, left to right, forever.
+// (Clip and mask in the SVG's own units, so it stays seamless however wide the line is stretched.)
 function Pulse({ height = 34 }: { height?: number }) {
+  const id = useId().replace(/:/g, "");
+  const still = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const line = (extra: Record<string, string> = {}) => (
+    <path d={PULSE} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" {...extra} />
+  );
   return (
     <svg className="pulse-line" viewBox="0 0 350 85" preserveAspectRatio="none" aria-hidden style={{ height }}>
-      <path d={PULSE} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />
+      <defs>
+        <clipPath id={`${id}c`}>
+          <rect x="-2" y="0" height="85" width={still ? 354 : 0}>{!still && <animate attributeName="width" from="0" to="354" dur="1.4s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1" />}</rect>
+        </clipPath>
+        <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="150" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset="0.7" stopColor="#fff" stopOpacity="1" /><stop offset="0.85" stopColor="#fff" stopOpacity="1" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <mask id={`${id}m`} maskUnits="userSpaceOnUse" x="-160" y="0" width="680" height="85">
+          <rect y="0" width="150" height="85" fill={`url(#${id}g)`} x="-160">
+            <animate attributeName="x" values="-160;350" dur="2.6s" begin="1.2s" repeatCount="indefinite" />
+          </rect>
+        </mask>
+      </defs>
+      <g clipPath={`url(#${id}c)`}>
+        {line({ opacity: still ? "1" : "0.38" })}
+        {!still && line({ mask: `url(#${id}m)`, strokeWidth: "3" })}
+      </g>
     </svg>
   );
 }
@@ -381,14 +404,14 @@ export function AlertsPage({ alerts, reload, open, settings, onSettings }: {
           )}
         </div>
       )}
-      <div className="card row between-x wrap">
+      {!isWeb && <div className="card row between-x wrap">
         <span className="col"><b>Mac notifications for</b><span className="muted small">Alerts always appear here; these choose which also pop up as notifications.</span></span>
         <div className="segmented compact" role="group" aria-label="Notify me about">
           {(["results", "report", "flag", "news"] as AlertKind[]).map((k) => (
             <button key={k} className={kinds.includes(k) ? "on" : ""} aria-pressed={kinds.includes(k)} onClick={() => toggleKind(k)}>
               {kinds.includes(k) && <Icon name="check" size={13} />} {ALERT_KIND_LABEL[k]}</button>))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -37,6 +37,9 @@ export default function App() {
   const [bootSecs, setBootSecs] = useState(0);
   const [page, setPage] = useState<Page>("today");
   const [welcome, setWelcome] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // phones scroll the whole page (not an inner pane), so start each screen at the top
+  useEffect(() => { if (window.matchMedia?.("(max-width: 760px)").matches) window.scrollTo(0, 0); }, [page]);
   const [wn, setWn] = useState<WhatsNewResponse | null>(null);
   const [wnOpen, setWnOpen] = useState<WhatsNewResponse["show"] | null>(null);
   const [settingsSection, setSettingsSection] = useState<{ id: string; at: number } | null>(null);
@@ -214,7 +217,7 @@ export default function App() {
   }, [ready, tourStep, textScale]);
 
   const commands: Command[] = [
-    ...NAV.map((n) => ({ id: "go:" + n.id, label: `Go to ${n.label}`, hint: MAIN_NAV.includes(n.id) ? `${MOD}${MAIN_NAV.indexOf(n.id) + 1}` : n.id === "settings" ? `${MOD},` : undefined, icon: n.icon, run: () => go(n.id) })),
+    ...NAV.filter((n) => !isWeb || n.id !== "models").map((n) => ({ id: "go:" + n.id, label: `Go to ${n.label}`, hint: MAIN_NAV.includes(n.id) ? `${MOD}${MAIN_NAV.indexOf(n.id) + 1}` : n.id === "settings" ? `${MOD},` : undefined, icon: n.icon, run: () => go(n.id) })),
     { id: "theme", label: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", hint: "Theme: dark / light", icon: theme === "dark" ? "sun" : "moon",
       run: () => changeTheme(theme === "dark" ? "light" : "dark") },
     { id: "check", label: "Check for new filings now", hint: "Portfolio", icon: "refresh",
@@ -267,7 +270,7 @@ export default function App() {
         <button className="search-field" onClick={() => setPalette(true)} aria-label={`Search companies and commands (${MOD}K)`}>
           <Icon name="search" size={16} /> <span>Search</span> <kbd>{MOD}K</kbd>
         </button>
-        <nav aria-label="Screens">
+        <nav aria-label="Screens" className="nav-main">
           {NAV.filter((n) => MAIN_NAV.includes(n.id)).map((n) => navButton(n))}
         </nav>
         {(watch?.items?.length ?? 0) > 0 && (
@@ -298,6 +301,25 @@ export default function App() {
           <p>{isWeb ? "Not investment advice. Your lists stay in this browser." : "Not investment advice. Runs locally on your Mac."}</p>
         </div>
       </aside>
+      {/* phones: a top bar (search, more) instead of the sidebar's top half; the main screens become a tab bar */}
+      <header className="mobile-bar">
+        <button className="mb-brand" onClick={() => setPage("today")} aria-label="EarningsPulse, go to Today"><AppMark size={28} /><b>EarningsPulse</b></button>
+        <button className="mb-icon" onClick={() => setPalette(true)} aria-label="Search companies and commands"><Icon name="search" /></button>
+        <button className="mb-icon" onClick={() => setMoreOpen((o) => !o)} aria-label="More: guide, settings and appearance" aria-expanded={moreOpen}><Icon name="settings" />
+          {settings && !settings.sec_user_agent_valid && <span className="dot-alert" />}</button>
+      </header>
+      {moreOpen && (
+        <div className="mb-sheet" role="dialog" aria-label="More" onClick={() => setMoreOpen(false)}>
+          <div className="mb-sheet-in" onClick={(e) => e.stopPropagation()}>
+            {NAV.filter((n) => BOTTOM_NAV.includes(n.id)).map((n) => (
+              <button key={n.id} className="mb-row" onClick={() => { setPage(n.id); setMoreOpen(false); }}><Icon name={n.icon} /> {n.label}</button>
+            ))}
+            <button className="mb-row" onClick={() => { changeTheme(theme === "dark" ? "light" : "dark"); setMoreOpen(false); }}>
+              <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light mode" : "Dark mode"}</button>
+            <p className="muted small">{isWeb ? "Not investment advice. Your lists stay in this browser." : "Not investment advice. Runs locally on your Mac."}</p>
+          </div>
+        </div>
+      )}
       <main className={isWeb ? "main web" : "main"} aria-label={NAV.find((n) => n.id === page)?.label ?? "Compare"}>
         <div className="drag-region top" data-tauri-drag-region />
         {isWeb && <MacDownload />}

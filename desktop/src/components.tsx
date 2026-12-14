@@ -5,7 +5,7 @@ import { logoUrl, type Guide } from "./api";
 type Figure = { data: unknown[]; layout: Record<string, unknown> };
 
 let plotlyPromise: Promise<any> | null = null;
-const loadPlotly = () => (plotlyPromise ??= import("plotly.js-dist-min").then((m: any) => m.default ?? m));
+const loadPlotly = () => (plotlyPromise ??= import("plotly.js-basic-dist-min").then((m: any) => m.default ?? m));
 
 export type Headline = { x: string[]; keepLegend?: boolean; items: { name: string; color: string | null; values: string[] }[] };
 

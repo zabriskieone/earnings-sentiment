@@ -85,3 +85,43 @@ def test_visitor_header_carries_follow_dates_and_read_ids():
         assert web.read_ids() == {"0000320193-26-000123"}
     finally:
         web.reset_visitor(tok)
+
+
+def test_finished_analyses_are_reused_on_the_web(monkeypatch, tmp_path):
+    """Opening a company someone analysed in the last few hours is instant, even after the server slept."""
+    from types import SimpleNamespace
+
+    from earnings_sentiment import config, server
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(server.web, "WEB", True)
+    req = server.AnalysisIn(ticker="ko", quarters=8)
+    job = server.Job(req)
+    job.status, job.analysis = "done", SimpleNamespace(marker="KO result")
+    server._remember_finished(job)
+    assert (tmp_path / "analyses" / "KO-8-default.pkl").exists()
+
+    server._finished.clear()  # the server went to sleep: only the saved copy is left
+    hit = server._reuse(server.AnalysisIn(ticker="KO", quarters=8))
+    assert hit is not None and hit.status == "done" and hit.analysis.marker == "KO result"
+    assert server._reuse(server.AnalysisIn(ticker="KO", quarters=8, refresh=True)) is None  # a new filing: run again
+    assert server._reuse(server.AnalysisIn(ticker="KO", quarters=4)) is None  # different settings, different result
+
+
+def test_app_files_are_cached_and_zipped(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from starlette.middleware.gzip import GZipMiddleware
+
+    from earnings_sentiment.server import AppFiles
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html><title>x</title>")
+    (tmp_path / "assets" / "app-abc123.js").write_text("console.log('x');" * 200)
+    app = FastAPI()
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    app.mount("/", AppFiles(directory=tmp_path, html=True))
+    c = TestClient(app)
+    js = c.get("/assets/app-abc123.js", headers={"Accept-Encoding": "gzip"})
+    assert "immutable" in js.headers["cache-control"] and js.headers.get("content-encoding") == "gzip"
+    assert c.get("/").headers["cache-control"] == "no-cache"

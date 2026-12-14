@@ -17,6 +17,7 @@ import asyncio
 import io
 import json
 import math
+import pickle
 import os
 import platform
 import re
@@ -30,6 +31,8 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
@@ -61,6 +64,17 @@ app.add_middleware(
                    "http://localhost:1420", "http://127.0.0.1:1420"],
     allow_methods=["*"], allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)  # charts, results and the app's scripts are text: send them zipped
+
+
+class AppFiles(StaticFiles):
+    """The built app. Hashed files under assets/ never change, so browsers keep them; index.html is always checked."""
+
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        res = await super().get_response(path, scope)
+        res.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if path.startswith("assets/")
+                                        else "no-cache")
+        return res
 TOKEN = os.environ.get("EARNINGSPULSE_TOKEN", "")
 
 
@@ -307,6 +321,8 @@ def _run_job_now(job: Job) -> None:
                                user_agent=sec_user_agent(), progress=progress)
         job.status, job.progress, job.message = "done", 1.0, "Done"
         _record_history(job)
+        if web.WEB:
+            _remember_finished(job)
     except EdgarError as exc:
         job.status, job.error = "error", str(exc)
     except Exception as exc:  # report, don't crash the engine
@@ -320,7 +336,65 @@ def start_analysis(body: AnalysisIn) -> dict:
     return {"job_id": _start_job(body).id}
 
 
+# --- web: finished analyses are public and shared, so a company opened in the last few hours opens instantly
+REUSE_SECONDS = float(os.environ.get("EP_WEB_REUSE_HOURS", "6")) * 3600
+_finished: dict[str, tuple[float, str]] = {}  # key -> (finished at, job id)
+
+
+def _reuse_key(req: AnalysisIn) -> str:
+    q = max(4, min(12, req.quarters))
+    return re.sub(r"[^A-Za-z0-9._-]", "_", f"{req.ticker.upper()}-{q}-{req.model_id or 'default'}")
+
+
+def _saved_path(key: str):
+    return config.DATA_DIR / "analyses" / f"{key}.pkl"
+
+
+def _remember_finished(job: Job) -> None:
+    key = _reuse_key(job.req)
+    _finished[key] = (time.time(), job.id)
+    try:  # survives the server going to sleep (the data folder is shared storage on the web)
+        path = _saved_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(pickle.dumps(job.analysis, protocol=pickle.HIGHEST_PROTOCOL))
+        tmp.replace(path)
+    except Exception:
+        pass
+
+
+def _reuse(req: AnalysisIn) -> Job | None:
+    """A finished analysis of the same company, quarters and model from the last few hours, if there is one."""
+    if req.refresh:
+        return None
+    key = _reuse_key(req)
+    hit = _finished.get(key)
+    if hit and time.time() - hit[0] < REUSE_SECONDS:
+        job = _jobs.get(hit[1])
+        if job and job.status == "done" and job.analysis:
+            return job
+    path = _saved_path(key)
+    try:
+        age = time.time() - path.stat().st_mtime
+        if age >= REUSE_SECONDS:
+            return None
+        analysis = pickle.loads(path.read_bytes())  # written by this server only (see _remember_finished)
+    except Exception:
+        return None
+    job = Job(req)
+    job.status, job.progress, job.message, job.analysis = "done", 1.0, "Done", analysis
+    job.started = time.time() - 0.01
+    with _jobs_lock:
+        _jobs[job.id] = job
+    _finished[key] = (time.time() - age, job.id)
+    return job
+
+
 def _start_job(req: AnalysisIn) -> Job:
+    if web.WEB:
+        hit = _reuse(req)
+        if hit:
+            return hit
     job = Job(req)
     with _jobs_lock:
         _jobs[job.id] = job
@@ -374,10 +448,24 @@ def _facts_result(a: Analysis) -> dict:
     })
 
 
+_results: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
+
+
 @app.get("/api/analyses/{job_id}/result", dependencies=auth)
 def analysis_result(job_id: str, theme: str = "light") -> dict:
     a = _done(job_id)
     mode = "dark" if theme == "dark" else "light"
+    hit = _results.get((job_id, mode))
+    if hit is not None:
+        return hit
+    out = _build_result(a, mode)
+    _results[(job_id, mode)] = out
+    while len(_results) > 48:
+        _results.popitem(last=False)
+    return out
+
+
+def _build_result(a: Analysis, mode: str) -> dict:
     insights = build_insights(a)
     v_label, v_detail = verdict(insights)
     figs = {k: json.loads(f.to_json()) for k, f in charts.all_charts(a, mode).items()}
@@ -648,11 +736,10 @@ def main(argv: list[str] | None = None) -> None:
         _exit_with_parent()
     url = f"http://127.0.0.1:{args.port}"
     if args.app:
-        from fastapi.staticfiles import StaticFiles
 
         if not os.path.isfile(os.path.join(args.app, "index.html")):
             raise SystemExit(f"No built app in {args.app} (index.html is missing).")
-        app.mount("/", StaticFiles(directory=args.app, html=True), name="app")
+        app.mount("/", AppFiles(directory=args.app, html=True), name="app")
         url = f"{url}/?token={TOKEN}"
     api_watch.checker.start()
     print(f"EarningsPulse engine {__version__} on http://127.0.0.1:{args.port} (data: {config.DATA_DIR})", flush=True)
@@ -687,7 +774,6 @@ def _web_items() -> list[dict]:
 def serve_web() -> None:
     """Serve the app and the engine together for many visitors (Cloud Run sets $PORT)."""
     import uvicorn
-    from fastapi.staticfiles import StaticFiles
 
     if not config.valid_user_agent(sec_user_agent()):
         raise SystemExit("Set SEC_USER_AGENT to a name and contact e-mail (the SEC requires it).")
@@ -695,7 +781,7 @@ def serve_web() -> None:
     watchlist.WEB_ALERTS = lambda: watchlist.web_alerts(_web_items(), web.since(), web.read_ids())
     static = os.environ.get("EP_WEB_STATIC", "")
     if static and os.path.isdir(static):
-        app.mount("/", StaticFiles(directory=static, html=True), name="app")
+        app.mount("/", AppFiles(directory=static, html=True), name="app")
     port = int(os.environ.get("PORT", "8080"))
     print(f"EarningsPulse web {__version__} on port {port} (data: {config.DATA_DIR})", flush=True)
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning", proxy_headers=False)
