@@ -59,6 +59,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .dot-alert { position: absolute; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--pink); }
 .sidebar-foot { padding: 0 6px; }
 .sidebar-foot p { font-size: 11px; opacity: 0.6; margin: 10px 2px 0; }
+.sidebar-foot .feedback { margin-bottom: 6px; }
 .theme-toggle { display: flex; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #eef6f9; }
 .main { overflow-y: auto; height: 100%; }

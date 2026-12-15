@@ -1,7 +1,7 @@
 import { isWeb } from "./webstore";
 import { MacDownload } from "./MacDownload";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alertText, alertTitle, api, applyTextScale, notify, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse, type WhatsNewResponse } from "./api";
+import { alertText, alertTitle, api, applyTextScale, notify, openExternal, TEXT_SCALES, waitForEngine, type Alert, type Company, type Guide, type Settings, type UpdateInfo, type WatchResponse, type WhatsNewResponse } from "./api";
 import { WhatsNewSheet } from "./WhatsNew";
 import { AlertsPage, DiscoverPage, TodayPage, Welcome } from "./Front";
 import Analyze, { type OpenRequest } from "./Analyze";
@@ -174,6 +174,11 @@ export default function App() {
     try { setSettings(await api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ tour_done: true }) })); } catch { /* shown again next time */ }
   };
   const go = (p: Page) => { setPage(p); setPalette(false); };
+  /** Feedback goes to the studio's contact form, with this app and version filled in (nothing else is sent). */
+  const sendFeedback = () => {
+    const v = wn?.current ? `&v=${encodeURIComponent(wn.current)}` : "";
+    openExternal(`https://zabriskielabs.com/contact?topic=feedback&app=earningspulse-${isWeb ? "web" : "mac"}${v}`).catch(() => {});
+  };
   const closeWhatsNew = useCallback(() => {
     setWnOpen(null);
     if (wn) api<Settings>("/api/settings", { method: "PUT", body: JSON.stringify({ whatsnew_seen: wn.current }) }).then(setSettings).catch(() => {});
@@ -228,6 +233,7 @@ export default function App() {
     { id: "update", label: "Check for app updates", hint: "Settings", icon: "refresh", run: () => { checkUpdate(true).catch(() => {}); go("settings"); } },
     { id: "tour", label: "Take the tour again", icon: "spark", run: () => setTourStep(0) },
     { id: "whatsnew", label: "What's new in this version", hint: "Release highlights", icon: "spark", run: () => { setPalette(false); openWhatsNew(); } },
+    { id: "feedback", label: "Send feedback", hint: "Opens a short form", icon: "mail", run: () => { setPalette(false); sendFeedback(); } },
   ];
   const paletteOpen = (c: Company) => openCompany(c);
   const tourNav = tourStep !== null ? TOUR[tourStep].nav : undefined;
@@ -295,6 +301,9 @@ export default function App() {
         <div className="sidebar-fill" data-tauri-drag-region />
         <nav aria-label="More" className="nav-bottom">{NAV.filter((n) => BOTTOM_NAV.includes(n.id)).map((n) => navButton(n))}</nav>
         <div className="sidebar-foot">
+          <button className="theme-toggle feedback" onClick={sendFeedback} title="Tell us what works and what doesn't">
+            <Icon name="mail" /> Send feedback
+          </button>
           <button className="theme-toggle" onClick={() => changeTheme(theme === "dark" ? "light" : "dark")} title="Switch light / dark">
             <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
@@ -314,6 +323,7 @@ export default function App() {
             {NAV.filter((n) => BOTTOM_NAV.includes(n.id)).map((n) => (
               <button key={n.id} className="mb-row" onClick={() => { setPage(n.id); setMoreOpen(false); }}><Icon name={n.icon} /> {n.label}</button>
             ))}
+            <button className="mb-row" onClick={() => { sendFeedback(); setMoreOpen(false); }}><Icon name="mail" /> Send feedback</button>
             <button className="mb-row" onClick={() => { changeTheme(theme === "dark" ? "light" : "dark"); setMoreOpen(false); }}>
               <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light mode" : "Dark mode"}</button>
             <p className="muted small">{isWeb ? "Not investment advice. Your lists stay in this browser." : "Not investment advice. Runs locally on your Mac."}</p>
