@@ -3,6 +3,14 @@
 Every EarningsPulse release, newest first. The in-app *What's new* sheet and each
 [GitHub release page](https://github.com/zabriskieone/earnings-sentiment/releases) show the same notes with pictures.
 
+## 0.10.2: Tell us what you think (2026-12-15)
+
+A Send feedback button in the sidebar opens a short form, with the app and its version already filled in.
+
+- **Send feedback in one click**: Send feedback sits in the sidebar, above Light and Dark mode, and in the command palette (⌘K). It opens a short form on zabriskielabs.com, read by the person who builds the app.
+- **Your version, filled in**: The form already says Feedback, EarningsPulse (Mac) and your version, so you only write the message. Nothing else is sent, and your e-mail is used only to reply.
+- The web version has the same Send feedback button, in the sidebar and the phone menu
+
 ## 0.10.1: A new Guide and a new icon (2026-12-15)
 
 The Guide is now a place you can browse instead of one long scroll, EarningsPulse has a simpler icon, and tables line up properly on Mac, web and phone.

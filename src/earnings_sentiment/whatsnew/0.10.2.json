@@ -1,0 +1,23 @@
+{
+  "version": "0.10.2",
+  "date": "2026-12-15",
+  "title": "Tell us what you think",
+  "summary": "A Send feedback button in the sidebar opens a short form, with the app and its version already filled in.",
+  "highlights": [
+    {
+      "title": "Send feedback in one click",
+      "text": "Send feedback sits in the sidebar, above Light and Dark mode, and in the command palette (⌘K). It opens a short form on zabriskielabs.com, read by the person who builds the app.",
+      "image": "app-feedback.png",
+      "open": "today"
+    },
+    {
+      "title": "Your version, filled in",
+      "text": "The form already says Feedback, EarningsPulse (Mac) and your version, so you only write the message. Nothing else is sent, and your e-mail is used only to reply.",
+      "image": "app-feedback-form.png"
+    }
+  ],
+  "improvements": [
+    "The web version has the same Send feedback button, in the sidebar and the phone menu"
+  ],
+  "fixes": []
+}
