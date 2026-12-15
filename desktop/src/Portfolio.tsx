@@ -128,7 +128,7 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
   const weakest = [...analysed].sort((a, c) => (a.health ?? 0) - (c.health ?? 0))[0];
 
   const th = (c: (typeof COLS)[number]) => (
-    <th key={c.key} className={c.num ? "num" : ""} title={c.title} aria-sort={sort.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+    <th key={c.key} className={c.key === "health" ? "health" : c.num ? "num" : ""} title={c.title} aria-sort={sort.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
       <button onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? (s.dir === 1 ? -1 : 1) : c.num || c.key === "verdict" ? -1 : 1 }))}>
         {c.label}{sort.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
       </button>
@@ -249,10 +249,10 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
                           : <span className="muted small">Not analysed</span>}
                         {isStale(i) && i.analysed_at && st !== "running" && st !== "queued" && <div className="muted tiny">newer report out</div>}
                       </td>
-                      <td className="num">
+                      <td className="health">
                         {i.health == null ? "–" : <div className="hcell"><b>{Math.round(i.health)}</b>
                           <div className="mini-bar"><span style={{ width: `${i.health}%` }} /></div>
-                          {i.health_change != null && <small className={i.health_change > 0.5 ? "up" : i.health_change < -0.5 ? "down" : ""}>{signed(i.health_change, 0)}</small>}</div>}
+                          <small className={i.health_change == null ? "" : i.health_change > 0.5 ? "up" : i.health_change < -0.5 ? "down" : ""}>{i.health_change == null ? "" : signed(i.health_change, 0)}</small></div>}
                       </td>
                       <td className="num">{i.tone == null ? "–" : <>{signed(i.tone)}{i.tone_change != null && <small className={i.tone_change > 0.02 ? "up" : i.tone_change < -0.02 ? "down" : ""}> {signed(i.tone_change)}</small>}</>}</td>
                       <td className={`num ${i.revenue_yoy == null ? "" : i.revenue_yoy >= 0 ? "up" : "down"}`}>{pct(i.revenue_yoy)}</td>
@@ -287,7 +287,7 @@ export default function PortfolioPage({ watch, alerts, secOk, reload, open, goSe
           Each company keeps the quarters and model of its last analysis.</p>}
       </div>
 
-      <div className="card row between-x">
+      <div className="card row between-x pf-alerts">
         <span><Icon name="bell" size={16} /> <b>Alerts</b> <span className="muted small">{alerts.filter((a) => !a.read).length ? `${alerts.filter((a) => !a.read).length} unread · ` : ""}new results, reports, red flags and company news now have their own screen.</span></span>
         <button className="btn small" onClick={goAlerts}>Open Alerts</button>
       </div>

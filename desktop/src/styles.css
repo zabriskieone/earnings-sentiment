@@ -427,8 +427,13 @@ blockquote.pos span { color: var(--pos); } blockquote.neg span { color: var(--ne
 .pf-co span { display: grid; } .pf-co b { font-size: 14px; } .pf-co small { color: var(--muted); font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-co:hover b { color: var(--accent); }
 .pf-co .badge { display: inline; margin-left: 6px; font-size: 10.5px; padding: 1px 7px; background: linear-gradient(90deg, var(--g1), var(--g2)); color: #fff; }
-.hcell { display: inline-grid; grid-template-columns: auto 56px auto; gap: 8px; align-items: center; justify-content: end; }
-.hcell small { min-width: 26px; text-align: right; font-weight: 600; }
+/* one health cell for every table: number, bar and change sit in fixed slots so rows line up under the header */
+.hcell { display: inline-grid; grid-template-columns: 26px 56px 30px; gap: 8px; align-items: center; }
+.hcell b { text-align: left; } .hcell .mini-bar { min-width: 0; } .hcell small { font-size: 12px; font-weight: 600; text-align: left; }
+.hcell small.up { color: var(--pos); } .hcell small.down { color: var(--neg); }
+.table th.health, .table td.health { text-align: left; white-space: nowrap; }
+.front-table th.num, .front-table td.num { text-align: right; white-space: nowrap; }
+.x-scroll { overflow-x: auto; }
 .pf-table td.actions { width: 36px; }
 .portfolio .alerts { margin-top: 16px; }
 .portfolio .foot { margin: 10px 0 0; }
@@ -935,6 +940,17 @@ button.list-row:hover b { color: var(--accent); }
   .page-head, .page-head:has(.head-actions) { flex-direction: column; align-items: stretch; }
   .head-actions { flex-wrap: wrap; }
   table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* tables with their own scroll box keep real table layout, so every column stays under its header */
+  .x-scroll > table, .table-scroll > table { display: table; max-width: none; overflow: visible; }
+  .page .pf-table { min-width: 780px; } .page .front-table { min-width: 540px; }
+  .x-scroll, .table-scroll { -webkit-overflow-scrolling: touch; }
+  /* buttons, pills and badges never shrink below their text */
+  .page .btn, .page .pill, .page .badge, .page .delta { min-width: auto; flex-shrink: 0; }
+  .page .mini-bar { min-width: 48px; } .page .hcell .mini-bar { min-width: 0; }
+  .pf-alerts { flex-wrap: wrap; gap: 10px; }
+  .pf-table-card .card-head { flex-wrap: wrap; gap: 10px; }
+  .pf-add { flex: 1 1 100%; max-width: none; }
+  .pf-check { margin-left: 0; flex: 1 1 100%; }
   .tabs { display: flex; max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   .tabs > * { flex: none; min-width: auto; }
   .tab { padding: 8px 14px; }

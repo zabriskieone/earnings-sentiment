@@ -17,8 +17,8 @@ import asyncio
 import io
 import json
 import math
-import pickle
 import os
+import pickle
 import platform
 import re
 import secrets
@@ -31,10 +31,10 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     __version__,
@@ -72,8 +72,8 @@ class AppFiles(StaticFiles):
 
     async def get_response(self, path: str, scope):  # type: ignore[override]
         res = await super().get_response(path, scope)
-        res.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if path.startswith("assets/")
-                                        else "no-cache")
+        hashed = path.replace("\\", "/").startswith("assets/")  # Windows hands the path over with backslashes
+        res.headers["Cache-Control"] = "public, max-age=31536000, immutable" if hashed else "no-cache"
         return res
 TOKEN = os.environ.get("EARNINGSPULSE_TOKEN", "")
 

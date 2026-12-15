@@ -153,9 +153,9 @@ export function TodayPage({ open, goDiscover, goPortfolio, goAlerts, goSettings,
       <div className="front-grid">
         <section>
           <div className="sec-head"><h2>Your companies</h2><button className="link-btn" onClick={goPortfolio}>Open Portfolio</button></div>
-          <div className="card flush">
+          <div className="card flush x-scroll">
             <table className="table front-table">
-              <thead><tr><th>Company</th><th>Overall</th><th className="num">Health</th><th className="num">Tone</th><th>Flags</th></tr></thead>
+              <thead><tr><th>Company</th><th>Overall</th><th className="health">Health</th><th className="num">Tone</th><th>Flags</th></tr></thead>
               <tbody>{d.companies.map((c) => <CompanyRow key={c.ticker} c={c} open={open} />)}</tbody>
             </table>
           </div>
@@ -200,9 +200,9 @@ function CompanyRow({ c, open }: { c: TodayCompany; open: Open }) {
     <tr className="click" onClick={() => open(c)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") open(c); }}>
       <td><span className="row"><CompanyLogo ticker={c.ticker} size={30} /><span className="col"><b>{c.name_short}</b><span className="muted small">{c.ticker}</span></span></span></td>
       <td><OverallPill verdict={c.verdict} /></td>
-      <td className="num">{c.health == null ? "–" : (
-        <span className="row end"><b>{Math.round(c.health)}</b><span className="mini-bar" style={{ width: 56 }}><span style={{ width: `${c.health}%` }} /></span>
-          {c.health_change != null && <span className={`delta ${c.health_change >= 0 ? "up" : "down"}`}>{c.health_change >= 0 ? "+" : "−"}{Math.abs(Math.round(c.health_change))}</span>}</span>)}</td>
+      <td className="health">{c.health == null ? "–" : (
+        <span className="hcell"><b>{Math.round(c.health)}</b><span className="mini-bar"><span style={{ width: `${c.health}%` }} /></span>
+          <small className={c.health_change == null ? "" : c.health_change >= 0 ? "up" : "down"}>{c.health_change == null ? "" : `${c.health_change >= 0 ? "+" : "−"}${Math.abs(Math.round(c.health_change))}`}</small></span>)}</td>
       <td className="num">{c.tone == null ? "–" : <>{sgn(c.tone)} {c.tone_change != null && <span className={`delta ${c.tone_change >= 0 ? "up" : "down"}`}>{sgn(c.tone_change)}</span>}</>}</td>
       <td>{(c.red_flags ?? 0) > 0 ? <span className="pill down"><Icon name="flag" size={11} /> {c.red_flags}</span> : c.red_flags === 0 ? <span className="muted small">None</span> : <span className="muted small">–</span>}</td>
     </tr>
