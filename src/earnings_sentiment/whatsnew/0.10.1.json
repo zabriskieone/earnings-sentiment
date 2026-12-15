@@ -1,0 +1,37 @@
+{
+  "version": "0.10.1",
+  "date": "2026-12-15",
+  "title": "A new Guide and a new icon",
+  "summary": "The Guide is now a place you can browse instead of one long scroll, EarningsPulse has a simpler icon, and tables line up properly on Mac, web and phone.",
+  "highlights": [
+    {
+      "title": "A Guide you can browse",
+      "text": "Search charts and terms together, or switch between Start here, Charts, Glossary and FAQ. Pick a chart card to see what it shows, how to read it and what good looks like.",
+      "image": "app-guide.png",
+      "open": "guide"
+    },
+    {
+      "title": "A simpler icon",
+      "text": "One pulse line ending in a gold dot for the latest quarter. It stays clear in the Dock, the menu bar and a browser tab.",
+      "image": "app-icon.png",
+      "open": "today"
+    },
+    {
+      "title": "Tables that line up",
+      "text": "On Today and Portfolio the health score, its bar and its change now sit in the same place in every row, right under the Health heading.",
+      "image": "app-portfolio-aligned.png",
+      "open": "portfolio"
+    }
+  ],
+  "improvements": [
+    "A new FAQ in the Guide: is this advice, where the numbers come from, why a figure can differ from the news",
+    "Tone, health and F-Score are shown as coloured scales with their bands marked",
+    "\"Open in Guide\" on any chart now lands right on that chart's card",
+    "The pulse line on Today draws smoothly at any window width"
+  ],
+  "fixes": [
+    "Phones: Portfolio and Today tables scroll sideways instead of squeezing, so bars no longer cover the numbers",
+    "Phones: the Paste a list row lines up, and button text such as Open Alerts no longer spills out",
+    "A failing Windows test in the browser version's setup"
+  ]
+}

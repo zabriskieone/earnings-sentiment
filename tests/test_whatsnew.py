@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from earnings_sentiment import __version__, config, models, server, support, whatsnew
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OPEN_TARGETS = {"today", "discover", "alerts", "portfolio", "models", "tour", "palette", "whatsnew"}
+OPEN_TARGETS = {"today", "discover", "alerts", "portfolio", "models", "guide", "tour", "palette", "whatsnew"}
 
 
 def test_every_notes_file_is_complete_and_friendly():

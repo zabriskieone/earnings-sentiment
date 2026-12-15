@@ -3,6 +3,21 @@
 Every EarningsPulse release, newest first. The in-app *What's new* sheet and each
 [GitHub release page](https://github.com/zabriskieone/earnings-sentiment/releases) show the same notes with pictures.
 
+## 0.10.1: A new Guide and a new icon (2026-12-15)
+
+The Guide is now a place you can browse instead of one long scroll, EarningsPulse has a simpler icon, and tables line up properly on Mac, web and phone.
+
+- **A Guide you can browse**: Search charts and terms together, or switch between Start here, Charts, Glossary and FAQ. Pick a chart card to see what it shows, how to read it and what good looks like.
+- **A simpler icon**: One pulse line ending in a gold dot for the latest quarter. It stays clear in the Dock, the menu bar and a browser tab.
+- **Tables that line up**: On Today and Portfolio the health score, its bar and its change now sit in the same place in every row, right under the Health heading.
+- A new FAQ in the Guide: is this advice, where the numbers come from, why a figure can differ from the news
+- Tone, health and F-Score are shown as coloured scales with their bands marked
+- "Open in Guide" on any chart now lands right on that chart's card
+- The pulse line on Today draws smoothly at any window width
+- Fixed: Phones: Portfolio and Today tables scroll sideways instead of squeezing, so bars no longer cover the numbers
+- Fixed: Phones: the Paste a list row lines up, and button text such as Open Alerts no longer spills out
+- Fixed: A failing Windows test in the browser version's setup
+
 ## 0.10.0: Reports in the app's look (2026-12-10)
 
 PDF, HTML and CSV reports now look like the app and show the same things, Apple Intelligence is more dependable on Today, and a careful review made several numbers more accurate.

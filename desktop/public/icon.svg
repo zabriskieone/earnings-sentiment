@@ -1,27 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#061a26"/><stop offset="0.55" stop-color="#0c2738"/><stop offset="1" stop-color="#0f7c86"/>
+      <stop offset="0" stop-color="#061a26"/><stop offset="0.6" stop-color="#0c2738"/><stop offset="1" stop-color="#0f6470"/>
     </linearGradient>
-    <linearGradient id="bar" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#2cc4c9"/><stop offset="1" stop-color="#a5f3f0"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.8" cy="0.2" r="0.55">
-      <stop offset="0" stop-color="#f4a54b" stop-opacity="0.30"/><stop offset="1" stop-color="#f4a54b" stop-opacity="0"/>
-    </radialGradient>
   </defs>
-  <!-- macOS icon grid: 824px squircle-ish tile centred in 1024 -->
+  <!-- macOS icon grid: 824px tile centred in 1024 -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
-  <!-- four quarters: rising columns -->
-  <g>
-    <rect x="236" y="590" width="112" height="190" rx="56" fill="url(#bar)" opacity="0.7"/>
-    <rect x="392" y="520" width="112" height="260" rx="56" fill="url(#bar)" opacity="0.8"/>
-    <rect x="548" y="450" width="112" height="330" rx="56" fill="url(#bar)" opacity="0.9"/>
-    <rect x="704" y="340" width="112" height="440" rx="56" fill="url(#bar)"/>
-  </g>
-  <!-- one clear pulse beat rising to the latest quarter -->
-  <path d="M196 560 H372 L430 430 L500 640 L572 400 L626 470 H690 L760 270" fill="none" stroke="#fff"
-        stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="760" cy="270" r="34" fill="#fff"/>
+  <rect x="101" y="101" width="822" height="411" rx="184" fill="#fff" opacity="0.05"/>
+  <!-- One pulse: a single heartbeat ending in the latest quarter (gold) -->
+  <path d="M190 560 H368 L440 352 L534 724 L610 470 L660 560 H748" fill="none" stroke="#fff"
+        stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="800" cy="560" r="56" fill="#f4a54b"/>
 </svg>

@@ -1,5 +1,5 @@
 import { isWeb } from "./webstore";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, copyText, getEngine, isTauri, openExternal, pickBackupFile, pickFolder, revealFile, TEXT_SCALES, useDataDir, type Guide, type Settings, type Storage, type UpdateInfo, type Notes } from "./api";
 import { NotesView, VersionHistory } from "./WhatsNew";
 import { AISettings } from "./AI";
@@ -20,182 +20,219 @@ const TABS_EXPLAINED: [string, string][] = [
   ["Overview", "The verdict for the latest quarter: every signal in plain English, the health score, revenue and tone at a glance."],
   ["Financials", "Revenue, growth, margins, cash flow and the balance sheet, plus a quarter-by-quarter table."],
   ["Sentiment", "Tone over time, by document and method, cautious language, risk factors, and the sentences behind the scores."],
-  ["Health", "The 0-100 health score, its five pillars, the Piotroski F-Score and every metric behind them."],
+  ["Changes", "What management added to or removed from the report since last quarter and last year, sentence by sentence."],
+  ["Health", "The 0-100 health score, its five pillars, the Piotroski F-Score, red-flag checks and every metric behind them."],
+  ["Insiders", "Twelve months of share buys and sales by the company's own directors and officers, from Form 4 filings."],
+  ["News", "The company's own SEC announcements (8-K filings), each with its tone."],
   ["Sources", "A link to every filing used, so any figure can be checked against the original."],
 ];
 
+const GUIDE_FAQ: [string, string][] = [
+  ["Is this investment advice?", "No. EarningsPulse summarises what companies file with the SEC so you can read them faster. It does not tell you to buy or sell anything."],
+  ["Where do the numbers come from?", "From the company's own 10-Q and 10-K filings on SEC EDGAR. The Sources tab links to every filing used, so any figure can be checked against the original."],
+  ["Why can a figure differ from what the news reports?", "News often quotes \"adjusted\" figures that companies choose themselves. EarningsPulse uses the reported (GAAP) figures from the filing, so the two can differ."],
+  ["How is the tone score worked out?", "A language model trained on financial text reads each sentence of the results and scores it from cautious to upbeat. The tone index averages those scores; the Sentiment tab shows the sentences behind it."],
+  ["Why does a company say \"Not analysed\"?", "It has not been read yet. Open it once and EarningsPulse fetches its filings and builds the analysis; after that it opens quickly."],
+  ["How often does it check for new results?", "Every 30 minutes while EarningsPulse is open, for the companies you follow. Results usually arrive 4–6 weeks after a quarter ends."],
+];
+
+type GuideSec = "start" | "dash" | "charts" | "gloss" | "faq";
+const GUIDE_SECS: [GuideSec, string][] = [["start", "Start here"], ["dash", "The dashboard"], ["charts", "Charts"], ["gloss", "Glossary"], ["faq", "FAQ"]];
+
+// small illustrations for the chart gallery (not company data)
+const MINI_KIND: Record<string, string> = {
+  revenue: "bars", cash: "bars", balance: "stack", growth: "line", margins: "lines", tone: "line", lm_mdna: "lines",
+  risk_length: "line", health: "line", tone_sources: "hbars", changes: "stack", gauge: "gauge", pillars: "hbars",
+  fscore: "dots", redflags: "flags", insiders: "pm",
+};
+function GuideMini({ k }: { k: string }) {
+  const kind = MINI_KIND[k] ?? "line";
+  const soft = "rgba(var(--accent-rgb), 0.45)";
+  let body: ReactNode;
+  if (kind === "bars") body = [28, 36, 32, 44, 40, 52, 48, 62].map((h, i) => <rect key={i} x={14 + i * 24} y={64 - h} width={14} height={h} rx={3} fill={i === 7 ? "var(--accent)" : soft} />);
+  else if (kind === "stack") body = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => <g key={i}><rect x={14 + i * 24} y={24 - i} width={14} height={20 + i} rx={3} fill="var(--accent)" opacity={0.85} /><rect x={14 + i * 24} y={46} width={14} height={16} rx={3} fill="var(--pink)" opacity={0.7} /></g>);
+  else if (kind === "line") body = <><path d="M12 46 L40 40 L68 44 L96 30 L124 34 L152 22 L196 16" fill="none" stroke="var(--accent)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /><circle cx={196} cy={16} r={4} fill="var(--pink)" /></>;
+  else if (kind === "lines") body = <><path d="M12 18 L60 16 L108 20 L156 14 L200 12" fill="none" stroke="var(--accent)" strokeWidth={3} /><path d="M12 36 L60 34 L108 38 L156 30 L200 28" fill="none" stroke="var(--pink)" strokeWidth={3} /><path d="M12 54 L60 52 L108 56 L156 48 L200 46" fill="none" stroke="var(--muted)" strokeWidth={3} /></>;
+  else if (kind === "hbars") body = [150, 120, 170, 90, 130].map((w, i) => <rect key={i} x={14} y={8 + i * 12} width={w} height={7} rx={3.5} fill={i === 2 ? "var(--pink)" : "var(--accent)"} opacity={i === 2 ? 1 : 0.75} />);
+  else if (kind === "gauge") body = <><path d="M60 60 A46 46 0 0 1 152 60" fill="none" stroke="var(--line)" strokeWidth={12} strokeLinecap="round" /><path d="M60 60 A46 46 0 0 1 140 30" fill="none" stroke="var(--accent)" strokeWidth={12} strokeLinecap="round" /></>;
+  else if (kind === "dots") body = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => <circle key={i} cx={22 + i * 21} cy={36} r={7.5} fill={i < 7 ? "var(--accent)" : "var(--line)"} />);
+  else if (kind === "flags") body = ["M-Score", "Z″", "Accruals"].map((t, i) => <g key={t}><rect x={10 + i * 68} y={22} width={60} height={26} rx={13} fill="rgba(var(--accent-rgb), 0.16)" /><text x={40 + i * 68} y={39.5} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--accent)">{t}</text></g>);
+  else body = <>{[14, -8, 22, -4, 10, -16, 6, 18].map((v, i) => <rect key={i} x={14 + i * 24} y={v > 0 ? 36 - v : 36} width={14} height={Math.abs(v)} rx={3} fill={v > 0 ? "var(--accent)" : "var(--pink)"} />)}<line x1={8} x2={206} y1={36} y2={36} stroke="var(--line)" /></>;
+  const keep = kind === "gauge" || kind === "dots" || kind === "flags";
+  return <svg className="gd-mini" viewBox="0 0 214 70" preserveAspectRatio={keep ? "xMidYMid meet" : "none"} aria-hidden="true">{body}</svg>;
+}
+
+function Scale({ title, stops, at, ends, note }: { title: string; stops: string; at: number; ends: string[]; note: string }) {
+  return (
+    <div className="card gd-scale">
+      <b>{title}</b>
+      <div className="gd-track" style={{ background: stops }}><i style={{ left: `${at}%` }} /></div>
+      <div className="gd-ends">{ends.map((e) => <span key={e}>{e}</span>)}</div>
+      <p className="muted small">{note}</p>
+    </div>
+  );
+}
+
 export function GuidePage({ guide, target, clearTarget }: { guide: Guide | null; target: string | null; clearTarget: () => void }) {
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [active, setActive] = useState("start");
-  const contentRef = useRef<HTMLDivElement>(null);
+  const [sec, setSec] = useState<GuideSec>("start");
+  const [grp, setGrp] = useState("all");
+  const [sel, setSel] = useState("tone");
+  const [letter, setLetter] = useState<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const detRef = useRef<HTMLDivElement>(null);
+
+  const show = (s: GuideSec) => {
+    setSec(s); setQ("");
+    window.setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 20);
+  };
+  const pick = (k: string) => {
+    setSel(k); setSec("charts"); setQ("");
+    window.setTimeout(() => detRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+  };
 
   // jump to a chart or section requested from elsewhere (e.g. "Open in Guide")
   useEffect(() => {
     if (!target || !guide) return;
-    if (guide.charts[target]) setOpen((o) => ({ ...o, [target]: true }));
-    window.setTimeout(() => {
-      document.getElementById(`g-${target}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      clearTarget();
-    }, 60);
+    if (guide.charts[target]) { setGrp("all"); pick(target); } else show("start");
+    clearTarget();
   }, [target, guide, clearTarget]);
 
-  // highlight the section in view in the table of contents
-  useEffect(() => {
-    const root = contentRef.current?.closest(".main");
-    if (!root) return;
-    const onScroll = () => {
-      const ids = ["start", "dashboard", ...CHART_GROUPS.map((g) => g.id), "glossary"];
-      let cur = ids[0];
-      for (const id of ids) {
-        const el = document.getElementById(`g-${id}`);
-        if (el && el.getBoundingClientRect().top < 280) cur = id;
-      }
-      setActive(cur);
-    };
-    root.addEventListener("scroll", onScroll);
-    return () => root.removeEventListener("scroll", onScroll);
-  }, [guide]);
-
   const ql = q.trim().toLowerCase();
-  const chartHit = (k: string) => {
-    const g = guide?.charts[k];
-    return !ql || (g && [g.title, g.what, g.read, g.good, ...(g.terms || [])].join(" ").toLowerCase().includes(ql));
-  };
-  const terms = useMemo(() => Object.entries(guide?.glossary ?? {})
-    .filter(([t, d]) => !ql || (t + " " + d).toLowerCase().includes(ql))
-    .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" })), [guide, ql]);
-  const byLetter = useMemo(() => {
-    const m: Record<string, [string, string][]> = {};
-    for (const [t, d] of terms) {
-      const L = /[a-z]/i.test(t[0]) ? t[0].toUpperCase() : "#";
-      (m[L] ||= []).push([t, d]);
-    }
-    return m;
-  }, [terms]);
+  const allTerms = useMemo(() => Object.entries(guide?.glossary ?? {})
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" })), [guide]);
+  const L = (t: string) => (/[a-z]/i.test(t[0]) ? t[0].toUpperCase() : "#");
 
   if (!guide) return <div className="page"><p className="muted">Loading…</p></div>;
-  const go = (id: string) => document.getElementById(`g-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const chartCount = CHART_GROUPS.reduce((n, g) => n + g.keys.filter(chartHit).length, 0);
-  const setAll = (v: boolean) => setOpen(Object.fromEntries(Object.keys(guide.charts).map((k) => [k, v])));
+  const groupOf = (k: string) => CHART_GROUPS.find((g) => g.keys.includes(k));
+  const chartCard = (k: string) => {
+    const c = guide.charts[k];
+    if (!c) return null;
+    return (
+      <button key={k} className={`gd-card${sel === k && sec === "charts" && !ql ? " on" : ""}`} onClick={() => pick(k)}>
+        <GuideMini k={k} />
+        <em>{groupOf(k)?.title.replace(" charts", "")}</em>
+        <b>{c.title}</b>
+        <span>{c.what}</span>
+      </button>
+    );
+  };
+  const termCards = (list: [string, string][]) => (
+    <div className="gd-terms">{list.map(([t, d]) => <div key={t} id={`t-${t}`} className="card gd-term"><b>{t}</b><p>{d}</p></div>)}</div>
+  );
+
+  let body: ReactNode;
+  if (ql) {
+    const charts = Object.keys(guide.charts).filter((k) => { const c = guide.charts[k]; return [c.title, c.what, c.read, c.good, ...(c.terms || [])].join(" ").toLowerCase().includes(ql); });
+    const terms = allTerms.filter(([t, d]) => (t + " " + d).toLowerCase().includes(ql));
+    body = (
+      <>
+        <div className="gd-sec-t"><h3>Results for “{q.trim()}”</h3><span className="muted small">{charts.length} charts · {terms.length} terms</span></div>
+        {charts.length > 0 && <div className="gd-cards">{charts.map(chartCard)}</div>}
+        {terms.length > 0 && <><div className="gd-sec-t"><h3>Terms</h3></div>{termCards(terms)}</>}
+        {!charts.length && !terms.length && <p className="muted">Nothing matches. Try a shorter word, such as “margin” or “cash”.</p>}
+      </>
+    );
+  } else if (sec === "start") {
+    body = (
+      <>
+        <div className="gd-paths">
+          {([["The numbers", "What the company sold, what it kept and the cash it made. Compare with the same quarter last year: many businesses are seasonal.", "revenue", "revenue"],
+            ["The words", "How upbeat or cautious management sounds. A change in tone can come before a change in the numbers.", "tone", "tone"],
+            ["The health", "A 0–100 health score and the 0–9 F-Score sum up financial strength and whether it is improving.", "gauge", "gauge"],
+            ["The verdict", "Every signal in plain English, counted into one overall direction. Every figure links to its filing.", "fscore", "dash"]] as const).map(([t, d, k, go]) => (
+            <button key={t} className="card gd-path" onClick={() => (go === "dash" ? show("dash") : pick(go))}>
+              <GuideMini k={k} /><b>{t}</b><span>{d}</span>
+            </button>
+          ))}
+        </div>
+        <div className="gd-sec-t"><h3>Quick reference</h3><span className="muted small">The three scores you'll see most</span></div>
+        <div className="gd-scales">
+          <Scale title="Tone index" stops="linear-gradient(90deg, var(--neg), var(--neu), var(--accent-2))" at={64}
+            ends={["−1 cautious", "0", "+1 upbeat"]} note="Watch the change between quarters more than the level." />
+          <Scale title="Health score" stops="linear-gradient(90deg, var(--neg) 0 40%, var(--amber) 40% 55%, var(--accent-2) 55% 75%, var(--pos) 75%)" at={74}
+            ends={["0 weak", "40", "55", "75", "100 strong"]} note="0–39 weak · 40–54 mixed · 55–74 healthy · 75+ strong." />
+          <Scale title="Piotroski F-Score" stops="linear-gradient(90deg, var(--neg) 0 40%, var(--amber) 40% 70%, var(--pos) 70%)" at={78}
+            ends={["0", "3", "6", "9"]} note="Nine yes-or-no tests of improving finances. 0–3 weak · 4–6 average · 7–9 strong." />
+        </div>
+      </>
+    );
+  } else if (sec === "dash") {
+    body = (
+      <>
+        <div className="gd-sec-t"><h3>The tabs on a company page</h3><span className="muted small">{TABS_EXPLAINED.length} views of one company</span></div>
+        {termCards(TABS_EXPLAINED)}
+        <div className="gd-sec-t"><h3>The numbers at the top</h3><span className="muted small">{Object.keys(guide.kpi_help).length} figures</span></div>
+        {termCards(Object.entries(guide.kpi_help))}
+      </>
+    );
+  } else if (sec === "charts") {
+    const keys = CHART_GROUPS.filter((g) => grp === "all" || g.id === grp).flatMap((g) => g.keys).filter((k) => guide.charts[k]);
+    const c = guide.charts[sel];
+    body = (
+      <>
+        <div className="gd-chips" role="group" aria-label="Chart group">
+          {[["all", "All", Object.keys(guide.charts).length] as const, ...CHART_GROUPS.map((g) => [g.id, g.title.replace(" charts", ""), g.keys.length] as const)].map(([id, t, n]) => (
+            <button key={id} className={grp === id ? "on" : ""} aria-pressed={grp === id} onClick={() => setGrp(id)}>{t} <span>{n}</span></button>
+          ))}
+        </div>
+        <div className="gd-charts">
+          {c && (
+            <div ref={detRef} id={`g-${sel}`} className="card gd-detail">
+              <b className="gd-detail-t">{c.title}</b>
+              <GuideMini k={sel} />
+              <div><h5>What it shows</h5><p>{c.what}</p></div>
+              <div><h5>How to read it</h5><p>{c.read}</p></div>
+              <div><h5>What good looks like</h5><p>{c.good}</p></div>
+              {c.terms && c.terms.length > 0 && (
+                <div><h5>Terms</h5><div className="gd-tchips">
+                  {c.terms.map((t) => <button key={t} title={guide.glossary[t]} onClick={() => { setLetter(L(t)); setSec("gloss"); window.setTimeout(() => document.getElementById(`t-${t}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 40); }}>{t}</button>)}
+                </div></div>
+              )}
+            </div>
+          )}
+          <div className="gd-cards">{keys.map(chartCard)}</div>
+        </div>
+      </>
+    );
+  } else if (sec === "gloss") {
+    const have = new Set(allTerms.map(([t]) => L(t)));
+    const list = letter ? allTerms.filter(([t]) => L(t) === letter) : allTerms;
+    body = (
+      <>
+        <div className="gd-sec-t"><h3>Glossary</h3><span className="muted small">{allTerms.length} terms</span></div>
+        <div className="gd-az" role="group" aria-label="Letter">
+          <button className={!letter ? "on all" : "all"} onClick={() => setLetter(null)}>All</button>
+          {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => <button key={c} className={letter === c ? "on" : ""} disabled={!have.has(c)} onClick={() => setLetter(c)}>{c}</button>)}
+        </div>
+        {termCards(list)}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <div className="gd-sec-t"><h3>Frequently asked</h3></div>
+        <div className="gd-faq">{GUIDE_FAQ.map(([qq, a], i) => <details key={qq} className="card" open={i === 0}><summary>{qq}</summary><p>{a}</p></details>)}</div>
+      </>
+    );
+  }
 
   return (
-    <div className="page guide-page" ref={contentRef}>
-      <div className="page-head" data-tauri-drag-region>
-        <h2 data-tauri-drag-region>Guide</h2>
-        <p className="muted" data-tauri-drag-region>How to read every number and chart in EarningsPulse, in plain English.</p>
+    <div className="page guide-page gd">
+      <header className="gd-hero" data-tauri-drag-region>
+        <svg className="gd-hero-line" viewBox="0 0 600 140" fill="none" aria-hidden="true"><path d="M0 90 H180 L215 30 L260 125 L300 55 L330 90 H600" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <span className="gd-kicker" data-tauri-drag-region>Guide</span>
+        <h1 data-tauri-drag-region>Read any company in five minutes.</h1>
+        <p data-tauri-drag-region>What every number, chart and word on a company page means, in plain English, with what good looks like.</p>
+        <label className="gd-search"><Icon name="search" size={17} />
+          <input placeholder="Search charts and terms, e.g. margin" aria-label="Search the guide" value={q} onChange={(e) => setQ(e.target.value)} />
+          {q && <button className="gd-clear" aria-label="Clear search" onClick={() => setQ("")}>×</button>}
+        </label>
+      </header>
+      <div className="gd-tabs" role="tablist" aria-label="Guide sections" ref={tabsRef}>
+        {GUIDE_SECS.map(([id, t]) => <button key={id} role="tab" aria-selected={!ql && sec === id} className={!ql && sec === id ? "on" : ""} onClick={() => show(id)}>{t}</button>)}
       </div>
-      <div className="guide-layout">
-        <nav className="toc card" aria-label="Guide contents">
-          <div className="search small"><Icon name="search" size={15} /><input placeholder="Search the guide" aria-label="Search the guide" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          {q && <p className="muted small">{chartCount} charts · {terms.length} terms</p>}
-          {!q && <button className={active === "start" ? "on" : ""} onClick={() => go("start")}><Icon name="book" size={15} /> Start here</button>}
-          {!q && <button className={active === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><Icon name="analyze" size={15} /> Reading the dashboard</button>}
-          {CHART_GROUPS.map((g) => (
-            <button key={g.id} className={active === g.id ? "on" : ""} onClick={() => go(g.id)}><Icon name={g.icon} size={15} /> {g.title}</button>
-          ))}
-          <button className={active === "glossary" ? "on" : ""} onClick={() => go("glossary")}><Icon name="guide" size={15} /> Glossary A–Z</button>
-        </nav>
-
-        <div className="guide-content">
-          {!q && (
-            <>
-              <section id="g-start" className="g-section">
-                <h3>Start here</h3>
-                <div className="primer">
-                  {[["The numbers", "What the company sold (revenue), what it kept (margins, net income) and the cash it generated. Compare with the same quarter last year: many businesses are seasonal."],
-                    ["The words", "Management explains the results in writing. The tone index measures how upbeat or cautious that language is. A change in tone can come before a change in the numbers."],
-                    ["The health", "The health score (0-100) and the F-Score (0-9) summarise financial strength and whether it is improving."],
-                    ["The verdict", "“What changed” lists every signal; the overall direction counts positives against negatives. Every figure links to its filing."]].map(([t, d], i) => (
-                    <div key={t} className="card primer-card"><div className="n">{i + 1}</div><b>{t}</b><span>{d}</span></div>
-                  ))}
-                </div>
-                <h4>Quick reference</h4>
-                <div className="refs">
-                  <div className="card ref">
-                    <b>Tone index</b>
-                    <div className="scale tone"><span>-1</span><div /><span>0</span><div /><span>+1</span></div>
-                    <p className="muted small">Negative ← neutral → positive. Watch the change between quarters more than the level.</p>
-                  </div>
-                  <div className="card ref">
-                    <b>Health score</b>
-                    <div className="bands"><span className="b weak">0-39 Weak</span><span className="b mixed">40-54 Mixed</span><span className="b ok">55-74 Healthy</span><span className="b strong">75+ Strong</span></div>
-                  </div>
-                  <div className="card ref">
-                    <b>Piotroski F-Score</b>
-                    <div className="bands"><span className="b weak">0-3 Weak</span><span className="b mixed">4-6 Average</span><span className="b strong">7-9 Strong</span></div>
-                  </div>
-                </div>
-              </section>
-
-              <section id="g-dashboard" className="g-section">
-                <h3>Reading the dashboard</h3>
-                <div className="tab-list">
-                  {TABS_EXPLAINED.map(([t, d]) => <div key={t} className="tab-row"><span className="tab-chip">{t}</span><span>{d}</span></div>)}
-                </div>
-              </section>
-            </>
-          )}
-
-          {CHART_GROUPS.map((grp) => {
-            const keys = grp.keys.filter(chartHit);
-            if (!keys.length) return null;
-            return (
-              <section key={grp.id} id={`g-${grp.id}`} className="g-section">
-                <div className="row between"><h3>{grp.title}</h3>
-                  <div className="row"><button className="link-btn small" onClick={() => setAll(true)}>Expand all</button>
-                    <button className="link-btn small" onClick={() => setAll(false)}>Collapse all</button></div></div>
-                <p className="muted">{grp.blurb}</p>
-                <div className="accordion">
-                  {keys.map((k) => {
-                    const g = guide.charts[k];
-                    const isOpen = !!open[k] || !!ql;
-                    return (
-                      <div key={k} id={`g-${k}`} className={isOpen ? "acc open" : "acc"}>
-                        <button className="acc-head" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [k]: !o[k] }))}>
-                          <div><b>{g.title}</b><span>{g.what}</span></div>
-                          <span className="chev">⌄</span>
-                        </button>
-                        {isOpen && (
-                          <div className="acc-body">
-                            <div className="acc-grid">
-                              <div><h5>How to read it</h5><p>{g.read}</p></div>
-                              <div><h5>What good looks like</h5><p>{g.good}</p></div>
-                            </div>
-                            {g.terms && g.terms.length > 0 && (
-                              <div className="term-chips">
-                                {g.terms.map((t) => <button key={t} className="term-chip" title={guide.glossary[t]} onClick={() => { setQ(""); window.setTimeout(() => document.getElementById(`t-${t}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 30); }}>{t}</button>)}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-
-          <section id="g-glossary" className="g-section">
-            <h3>Glossary A–Z</h3>
-            {!q && (
-              <div className="letters">
-                {Object.keys(byLetter).map((L) => <button key={L} onClick={() => document.getElementById(`l-${L}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{L}</button>)}
-              </div>
-            )}
-            {terms.length === 0 && <p className="muted">No matching terms.</p>}
-            {Object.entries(byLetter).map(([L, items]) => (
-              <div key={L} id={`l-${L}`} className="letter-group">
-                <div className="letter">{L}</div>
-                <div className="gloss">
-                  {items.map(([t, d]) => <div key={t} id={`t-${t}`} className="card term"><b>{t}</b><span>{d}</span></div>)}
-                </div>
-              </div>
-            ))}
-          </section>
-        </div>
-      </div>
+      <div className="gd-body">{body}</div>
     </div>
   );
 }
