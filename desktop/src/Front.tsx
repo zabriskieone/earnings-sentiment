@@ -98,7 +98,7 @@ export function TodayPage({ open, goDiscover, goPortfolio, goAlerts, goSettings,
         <span className="kicker muted-k">{longDate(d.date)}</span>
         <h1 className="display">Follow a few companies to fill this page.</h1>
         <p className="lede">Today summarises the companies you follow: how they're doing, who reports next, and what they've announced.</p>
-        <div className="row" style={{ marginTop: 18 }}>
+        <div className="row wrap" style={{ marginTop: 18 }}>
           <button className="btn primary" onClick={goDiscover}><Icon name="compass" size={15} /> Find companies in Discover</button>
           <button className="btn" onClick={goPortfolio}><Icon name="star" size={15} /> Add from Portfolio</button>
         </div>

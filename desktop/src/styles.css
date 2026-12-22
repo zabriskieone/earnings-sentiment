@@ -935,6 +935,9 @@ button.list-row:hover b { color: var(--accent); }
   .wl-form { grid-template-columns: minmax(0, 1fr); }
 
   /* every screen: one column, nothing wider than the phone */
+  html, body, #root { max-width: 100%; overflow-x: hidden; }
+  .row.wrap, .row { flex-wrap: wrap; }
+  .welcome-side { min-width: 0; }
   .page * { min-width: 0; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid, .grid.two, .grid.three, .grid.overview, .front-grid, .news-grid, .inbox, .front-hero, .rf-grid, .pf-summary, .cmp-cards { grid-template-columns: minmax(0, 1fr) !important; }
