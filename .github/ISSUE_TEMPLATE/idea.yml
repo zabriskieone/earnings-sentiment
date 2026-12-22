@@ -1,0 +1,11 @@
+name: An idea for EarningsPulse
+description: Something EarningsPulse could do, or do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help you?
+      description: The problem you'd like solved, in your own words. Ideas about how are welcome too.
+    validations:
+      required: true

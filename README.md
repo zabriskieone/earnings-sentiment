@@ -1,6 +1,9 @@
-# 📈 EarningsPulse
+<img src="desktop/src-tauri/icons/128x128@2x.png" alt="" width="88" align="left">
 
-**Sentiment & health from every quarterly result.**
+# EarningsPulse
+
+**Sentiment and health from every quarterly result.** A free [Zabriskie Labs](https://zabriskielabs.com) app.
+<br clear="left">
 
 [![tests](https://github.com/zabriskieone/earnings-sentiment/actions/workflows/tests.yml/badge.svg)](https://github.com/zabriskieone/earnings-sentiment/actions/workflows/tests.yml)
 
@@ -49,8 +52,9 @@ curl -fsSL https://raw.githubusercontent.com/zabriskieone/earnings-sentiment/mai
 It downloads the latest version for your Mac (Apple silicon or Intel; macOS 13 Ventura or later), puts
 **EarningsPulse** in Applications and opens it. Run it again to update.
 
-Or download the `.dmg` from the [latest release](https://github.com/zabriskieone/earnings-sentiment/releases/latest)
-(**arm64** = Apple silicon, **x64** = Intel), open it and drag the app to Applications. The app is signed
+Or download the disk image straight away: **[Apple silicon](https://zabriskielabs.com/download/earningspulse/arm64)** ·
+**[Intel](https://zabriskielabs.com/download/earningspulse/x64)** (always the latest version; also on the
+[releases page](https://github.com/zabriskieone/earnings-sentiment/releases/latest)), open it and drag the app to Applications. The app is signed
 and notarised by Apple. Updates are announced inside the app.
 
 ### In your browser (Mac, Windows, Linux)

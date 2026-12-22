@@ -1,0 +1,32 @@
+name: Something isn't working
+description: Tell us what went wrong in EarningsPulse.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: EarningsPulse version
+      description: In the Mac app, Settings → About. On the web, write "web".
+      placeholder: "0.0.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your computer
+      placeholder: "MacBook Air M2, macOS 26 · or Windows 11, Chrome"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1.
+        2.
+        3.

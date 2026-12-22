@@ -1,9 +1,0 @@
-[browser]
-gatherUsageStats = false
-
-[server]
-headless = true
-maxUploadSize = 10
-
-[client]
-toolbarMode = "minimal"
