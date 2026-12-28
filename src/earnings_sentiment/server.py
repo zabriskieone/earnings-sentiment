@@ -17,6 +17,7 @@ import asyncio
 import io
 import json
 import math
+import mimetypes
 import os
 import pickle
 import platform
@@ -65,6 +66,9 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)  # charts, results and the app's scripts are text: send them zipped
+
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # so phones read the home-screen details
 
 
 class AppFiles(StaticFiles):
